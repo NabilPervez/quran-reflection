@@ -116,14 +116,15 @@ export const logGetAll = () => all(L);
  * or recitation finished); later views that day add to the same row.
  */
 export async function logRead(view) {
-  if (!counts(view) && !view.tafsir && !view.reflected) return null;
+  // A first view must count (4 s / listened); later pieces of a counted view
+  // (newView: false) and tafsir/reflect marks only add to an existing row.
+  if (!counts(view) && !view.tafsir && !view.reflected && view.newView !== false) return null;
   const at = view.at ?? Date.now();
   const id = logId(dayKey(at), view.verseKey);
   return run(L, "readwrite", (s, done) => {
     const get = s.get(id);
     get.onsuccess = () => {
       const existing = get.result;
-      // Tafsir/reflect marks only touch a row that already counts
       if (!existing && !counts(view)) return done(null);
       const row = mergeRead(existing, { ...view, at });
       s.put(row);

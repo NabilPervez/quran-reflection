@@ -53,6 +53,11 @@ describe("v2 stores", () => {
     const rows = await logGetAll();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: "2026-12-13|2:1", views: 2, dwellMs: 125000, tafsir: true });
+    // the rest of a counted view (under 4 s) still adds time, without a new view
+    await logRead({ verseKey: "2:1", dwellMs: 1500, newView: false, at: at + 3000 });
+    expect((await logGetAll())[0]).toMatchObject({ views: 2, dwellMs: 126500 });
+    // but a stray piece for an ayah never counted writes nothing
+    expect(await logRead({ verseKey: "2:2", dwellMs: 1500, newView: false, at })).toBeNull();
   });
 
   it("imports a v1 export with follow-ups re-linked, then deletes a thread", async () => {

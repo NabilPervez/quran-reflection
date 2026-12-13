@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { dbGetAll, dbClear, dbExportAll, applyImport } from "../lib/db";
 import { buildExport, parseImport, planImport, toCSV } from "../lib/importExport";
 import { dayKey } from "../lib/stats";
+import { GOAL_OPTIONS, getGoal, setGoal } from "../lib/prefs";
 import { secondaryBtnStyle, settingsSectionStyle, settingsTitleStyle, settingsDescStyle, pageContainerStyle } from "../lib/styles";
 import ConfirmModal from "./ConfirmModal";
 import { IcBack } from "./icons";
@@ -23,6 +24,8 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, t
   const [clearConfirm1, setClearConfirm1] = useState(false);
   const [clearConfirm2, setClearConfirm2] = useState(false);
   const [entryCount, setEntryCount] = useState(null);
+  const [goal, setGoalState] = useState(getGoal);
+  const changeGoal = (v) => { setGoal(v); setGoalState(v); };
 
   useEffect(() => {
     dbGetAll().then((d) => setEntryCount(d.length)).catch(() => setEntryCount(0));
@@ -166,6 +169,17 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, t
             <option value="">None</option>
             {TRANSLATIONS.filter((t) => t.value !== translation).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
+        </div>
+      </div>
+
+      {/* Reading goal */}
+      <div style={settingsSectionStyle}>
+        <h2 style={settingsTitleStyle}>Daily reading goal</h2>
+        <p style={settingsDescStyle}>A ring on Home fills as you read. An ayah counts after 4 seconds on screen or when its recitation finishes.</p>
+        <div className="v2-chips" role="group" aria-label="Ayahs per day">
+          {GOAL_OPTIONS.map((g) => (
+            <button key={g} id={`goal-${g}`} className="v2-chip" aria-pressed={goal === g} onClick={() => changeGoal(g)}>{g === 0 ? "Off" : `${g} ayahs`}</button>
+          ))}
         </div>
       </div>
 

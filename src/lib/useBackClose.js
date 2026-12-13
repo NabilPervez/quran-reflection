@@ -10,9 +10,17 @@ import { useEffect, useRef } from "react";
 // Escape closes the top layer when that layer allows it.
 
 const stack = [];
+let pendingBacks = 0; // history.back() calls we made that haven't popped yet
 
 function onPop(e) {
   const depth = Number(e.state?.qrLayer) || 0;
+  if (pendingBacks > 0) {
+    // Our own back. If a new layer opened in the same tick, its entry may have
+    // been the one popped — put entries back for any layer still open.
+    pendingBacks--;
+    for (let i = depth + 1; i <= stack.length; i++) window.history.pushState({ ...(window.history.state || {}), qrLayer: i }, "");
+    return;
+  }
   while (stack.length > depth) {
     const top = stack.pop();
     top.popped = true;
@@ -42,7 +50,7 @@ export function useBackClose(open, onClose, { escape = true } = {}) {
     return () => {
       const i = stack.indexOf(entry);
       if (i !== -1) stack.splice(i, 1);
-      if (!entry.popped && window.history.state?.qrLayer) window.history.back();
+      if (!entry.popped && window.history.state?.qrLayer) { pendingBacks++; window.history.back(); }
     };
   }, [open, escape]);
 }

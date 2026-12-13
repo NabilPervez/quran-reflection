@@ -13,6 +13,7 @@ import NoteCard from "./NoteCard";
 import { clampFontScale, FONT_SCALE_STEP } from "../lib/fonts";
 import { sanitizeHtml } from "../lib/sanitize";
 import { useBackClose } from "../lib/useBackClose";
+import { useReadingCapture } from "../lib/useReadingCapture";
 import { BASMALA } from "../lib/text";
 
 // ── Pre-compute cumulative ayah ordinals for the progress bar ─────────────────
@@ -228,6 +229,9 @@ export default function ReadTab({ translation, translation2 = "", reciter, openR
   }, [currentPos]);
 
   useBackClose(showContents, () => setShowContents(false), { escape: false });
+
+  // Reading log: counts this ayah after 4 s on screen (not while Contents is open)
+  useReadingCapture(ayah?.verseKey, !!ayah && !loading && !showContents);
 
   const markListened = () => { logRead({ verseKey: `${currentPos.surah}:${currentPos.ayah}`, listened: true, newView: false }).catch(() => {}); };
   const openTafsir = () => {

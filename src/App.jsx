@@ -4,6 +4,7 @@ import ReadTab     from "./components/ReadTab";
 import { loadPlayback, savePlayback } from "./lib/playback";
 import ReflectTab  from "./components/ReflectTab";
 import JournalTab  from "./components/JournalTab";
+import InsightsTab from "./components/InsightsTab";
 import SettingsTab from "./components/SettingsTab";
 import BottomNav   from "./components/BottomNav";
 import Toast       from "./components/Toast";
@@ -49,7 +50,7 @@ const MAIN_TABS = ["home", "read", "journal"];
 
 export default function App() {
   const [tab, setTabState]          = useState("home");
-  const [screen, setScreen]         = useState(null); // null | "settings" | "reflect"
+  const [screen, setScreen]         = useState(null); // null | "settings" | "reflect" | "insights"
   const [playback, setPlayback]     = useState(loadPlayback);
   useEffect(() => { savePlayback(playback); }, [playback]);
   const [toast, setToast]           = useState(null);
@@ -80,7 +81,7 @@ export default function App() {
   useBackClose(!!screen, closeScreen, { escape: false });
 
   const switchTab = (next) => {
-    if (next === "settings" || next === "reflect") { setScreen(next); return; }
+    if (next === "settings" || next === "reflect" || next === "insights") { setScreen(next); return; }
     if (MAIN_TABS.includes(next)) { setScreen(null); setTabState(next); }
   };
 
@@ -207,9 +208,10 @@ export default function App() {
       <div className="app-shell" hidden={!!page} style={{ minHeight: "100dvh", background: "var(--surface-low)", maxWidth: "var(--content-max)", margin: "0 auto", position: "relative" }}>
         <div key={view} style={{ animation: "pageFade 0.28s ease" }}>
           <ErrorBoundary key={`eb-${view}`}>
-            {view === "home"     && <HomeTab setTab={switchTab} onSettings={openSettings} translation={translation} openReflect={openReflect} openInRead={openInRead} dataVersion={dataVersion} />}
+            {view === "home"     && <HomeTab setTab={switchTab} onSettings={openSettings} translation={translation} openReflect={openReflect} openInRead={openInRead} onInsights={() => setScreen("insights")} dataVersion={dataVersion} />}
             {view === "read"     && <ReadTab key={readNonce} translation={translation} translation2={translation2} reciter={reciter} openReflect={openReflect} showToast={showToast} playback={playback} setPlayback={setPlayback} setFontScales={setFontScales} onSettings={openSettings} dataVersion={dataVersion} />}
             {view === "reflect"  && <ReflectTab translation={translation} onSaved={() => { bumpData(); closeScreen(); }} onBack={closeScreen} showToast={showToast} />}
+            {view === "insights" && <InsightsTab onBack={closeScreen} openInRead={openInRead} dataVersion={dataVersion} />}
             {view === "journal"  && <JournalTab dataVersion={dataVersion} showToast={showToast} onSettings={openSettings} onNew={openNewReflection} openReflect={openReflect} openInRead={openInRead} />}
             {view === "settings" && <SettingsTab onOpenPage={openPage} translation={translation} setTranslation={setTranslation} translation2={translation2} setTranslation2={setTranslation2} reciter={reciter} setReciter={setReciter} onDataChanged={bumpData} fontScales={fontScales} setFontScales={setFontScales} showToast={showToast} theme={theme} setTheme={setTheme} colorScheme={colorScheme} setColorScheme={setColorScheme} playback={playback} setPlayback={setPlayback} onBack={closeScreen} />}
           </ErrorBoundary>
