@@ -1,370 +1,219 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { dbGetAll, dbDelete, dbUpdate, favGetAll, favDelete } from "../lib/db";
-import { cardStyle, chipBtnStyle, primaryBtnStyle, ghostBtnStyle, underlineInputStyle , pageContainerStyle } from "../lib/styles";
-import PageHeader from "./PageHeader";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { dbGetAll, dbDeleteWithFollowUps, favGetAll, favDelete } from "../lib/db";
+import { pageContainerStyle } from "../lib/styles";
 import ConfirmModal from "./ConfirmModal";
-import { journalStats } from "../lib/stats";
+import NoteCard, { Highlight } from "./NoteCard";
+import { GearButton, IcPlus } from "./icons";
+import { NOTE_TYPES } from "../lib/migrate";
+import { SURAHS } from "../lib/data";
+import { reflectionText, shareText, copyText, verseRef } from "../lib/share";
 
+const VIEWS = [
+  { id: "reflections", label: "Reflections" },
+  { id: "favorites", label: "Favorites" },
+  { id: "surah", label: "By surah" },
+];
 
-/** H4 — Share a reflection as formatted text using Web Share API with clipboard fallback */
-async function shareEntry(entry, showToast) {
-  const verseRef = `${entry.surahName} ${entry.surahNumber}:${entry.startAyah}${entry.startAyah !== entry.endAyah ? `–${entry.endAyah}` : ""}`;
-  const arabicText = entry.arabic?.map((a) => a.text).join(" ") ?? "";
-  const englishText = entry.english?.map((a) => `[${a.number}] ${a.text}`).join("\n") ?? "";
-  const date = new Date(entry.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-  const text = `${verseRef}\n\n${arabicText}\n\n${englishText}\n\n— My Reflection (${date}):\n${entry.reflection}\n\n✦ Quran Reflections\nhttps://quran-reflection.netlify.app/`;
+const matches = (e, q) => {
+  if (!q) return true;
+  const n = q.toLowerCase();
+  return [e.reflection, e.surahName, String(e.surahNumber), `${e.surahNumber}:${e.startAyah}`, ...(e.tags || [])]
+    .some((s) => String(s ?? "").toLowerCase().includes(n));
+};
 
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: `Reflection on ${verseRef}`, text });
-      return;
-    } catch {
-      // user cancelled — don't show error
-      return;
-    }
-  }
-  // Fallback: copy to clipboard
-  await navigator.clipboard.writeText(text);
-  showToast("Copied to clipboard ✦");
-}
-
-export default function JournalTab({ refreshKey, showToast, onSettings, setTab }) {
-  const [entries, setEntries] = useState([]);
+export default function JournalTab({ dataVersion = 0, showToast, onSettings, onNew, openReflect, openInRead }) {
+  const [rows, setRows] = useState(null);
   const [favorites, setFavorites] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ total: 0, currentStreak: 0, longestStreak: 0 });
-  const [editEntry, setEditEntry] = useState(null);
-  const [editText, setEditText] = useState("");
+  const [view, setView] = useState(() => sessionStorage.getItem("qr_journal_view") || "reflections");
+  const [q, setQ] = useState("");
+  const [type, setType] = useState(null);
+  const [tag, setTag] = useState(null);
+  const [openSurah, setOpenSurah] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [expanded, setExpanded] = useState({});
-  const [search, setSearch] = useState("");
-  const [activeTag, setActiveTag] = useState(null); // M2 tag filter
-  const editRef = useRef(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const [data, favs] = await Promise.all([dbGetAll(), favGetAll()]);
-      setFavorites(favs.map((f) => ({ ...f, id: f.verseKey, isFav: true, startAyah: f.ayah })));
-      setEntries(data);
-
-      // Shared stats (local days) so Journal and Home always agree
-      const reflections = data;
-      const { current: currentStreak, longest: longestStreak } = journalStats(reflections);
-      const total = reflections.length;
-      setStats({ total, currentStreak, longestStreak });
-    }
-    catch {
-      setEntries([]);
-      setStats({ total: 0, currentStreak: 0, longestStreak: 0 });
-    }
-    setLoading(false);
+      const [r, f] = await Promise.all([dbGetAll(), favGetAll()]);
+      setRows(r); setFavorites(f);
+    } catch { setRows([]); setFavorites([]); }
   }, []);
+  useEffect(() => { load(); }, [load, dataVersion]);
+  useEffect(() => { try { sessionStorage.setItem("qr_journal_view", view); } catch { /* blocked */ } }, [view]);
 
-  useEffect(() => { load(); }, [load, refreshKey]);
+  // Top-level notes with their follow-ups (oldest follow-up first)
+  const threads = useMemo(() => {
+    if (!rows) return [];
+    const kids = {};
+    for (const r of rows) if (r.parentId) (kids[r.parentId] ||= []).push(r);
+    for (const k of Object.values(kids)) k.sort((a, b) => a.createdAt - b.createdAt);
+    const ids = new Set(rows.map((r) => r.id));
+    // A follow-up whose parent is gone shows on its own
+    return rows.filter((r) => !r.parentId || !ids.has(r.parentId)).map((r) => ({ entry: r, followUps: kids[r.id] || [] }));
+  }, [rows]);
 
-  useEffect(() => {
-    if (editRef.current) {
-      editRef.current.style.height = "auto";
-      editRef.current.style.height = editRef.current.scrollHeight + "px";
-    }
-  }, [editText]);
+  const typesPresent = useMemo(() => NOTE_TYPES.filter((t) => threads.some((x) => x.entry.type === t.value)), [threads]);
+  const tagsPresent = useMemo(() => {
+    const c = {};
+    for (const { entry } of threads) for (const t of entry.tags || []) c[t] = (c[t] || 0) + 1;
+    return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  }, [threads]);
+
+  const filtered = threads.filter(({ entry, followUps }) =>
+    (!type || entry.type === type) &&
+    (!tag || (entry.tags || []).includes(tag)) &&
+    (matches(entry, q) || followUps.some((f) => matches(f, q))));
+
+  const favFiltered = favorites.filter((f) => !q || matches({ reflection: f.english, surahName: f.surahName, surahNumber: f.surahNumber, startAyah: f.ayah }, q));
+
+  const bySurah = useMemo(() => {
+    const g = {};
+    for (const t of filtered) (g[t.entry.surahNumber] ||= []).push(t);
+    return SURAHS.filter(([n]) => g[n]).map(([n, name]) => ({ n, name, items: g[n] }));
+  }, [filtered]);
 
   const handleDelete = async () => {
-    if (deleteTarget.isFav) await favDelete(deleteTarget.verseKey);
-    else await dbDelete(deleteTarget.id);
+    const t = deleteTarget;
     setDeleteTarget(null);
+    if (t.kind === "fav") { await favDelete(t.item.verseKey); showToast("Removed from favorites"); }
+    else { await dbDeleteWithFollowUps(t.item.id); showToast(t.item.parentId ? "Follow-up deleted" : "Reflection deleted"); }
     load();
-    showToast("Reflection deleted");
   };
 
-  const handleEditSave = async () => {
-    if (!editText.trim()) return;
-    await dbUpdate({ ...editEntry, reflection: editText.trim() });
-    setEditEntry(null); load();
-    showToast("Reflection updated ✦");
+  const cardProps = {
+    q,
+    onOpenRead: (e) => openInRead?.(e.surahNumber, e.startAyah),
+    onEdit: (e) => openReflect?.({ entry: e }),
+    onFollowUp: (e) => openReflect?.({ parent: e }),
+    onDelete: (e) => setDeleteTarget({ kind: "note", item: e }),
+    onShare: (e) => shareText(`Reflection on ${verseRef(e)}`, reflectionText(e), showToast),
+    onCopy: (e) => copyText(`${verseRef(e)}\n\n${e.reflection}`, showToast),
   };
 
-  // M5 — Copy just the reflection text
-  const handleCopyReflection = (entry) => {
-    const verseRef = `${entry.surahName} ${entry.surahNumber}:${entry.startAyah}${entry.startAyah !== entry.endAyah ? `–${entry.endAyah}` : ""}`;
-    navigator.clipboard.writeText(`${verseRef}\n\n${entry.reflection}`);
-    showToast("Reflection copied ✦");
-  };
-
-  // M2 — Gather all unique tags that exist across entries
-  const allTags = [...new Set(entries.flatMap((e) => e.tags ?? []))].filter(t => Boolean(t) && t !== "Favorite");
-
-  // Combined filter: text search + tag filter
-  const regularEntries = entries.filter((e) => {
-    const matchesSearch = !search.trim() || (() => {
-      const q = search.toLowerCase();
-      return (
-        e.surahName.toLowerCase().includes(q) ||
-        e.reflection.toLowerCase().includes(q) ||
-        String(e.surahNumber).includes(q) ||
-        (e.tags ?? []).some((t) => t.toLowerCase().includes(q))
-      );
-    })();
-    const matchesTag = !activeTag || (e.tags ?? []).includes(activeTag);
-    return matchesSearch && matchesTag;
-  });
-
-  const favoriteEntries = favorites.filter((e) => {
-    const matchesSearch = !search.trim() || (() => {
-      const q = search.toLowerCase();
-      return (
-        e.surahName.toLowerCase().includes(q) ||
-        String(e.surahNumber).includes(q)
-      );
-    })();
-    return matchesSearch;
-  });
-
-  const jumpToFavorite = (entry) => {
-    localStorage.setItem("qr_bookmark_ayah", `${entry.surahNumber}:${entry.startAyah}`);
-    if (setTab) setTab("read");
-  };
-
-  if (loading) return (
-    <div style={{ padding: "80px 24px", textAlign: "center", color: "var(--on-surface-variant)", fontFamily: "'Outfit',sans-serif" }}>
-      Loading…
-    </div>
-  );
+  const total = threads.length;
+  const empty = rows && total === 0 && favorites.length === 0;
 
   return (
     <div style={pageContainerStyle}>
-      <PageHeader
-        title="Journal"
-        subtitle="Review and reflect on your past Tadabbur"
-        onSettings={onSettings}
-      />
-
-      {/* Stats Bar */}
-      {!loading && entries.length > 0 && (
-        <div style={{
-          display: "flex", justifyContent: "space-between", alignItems: "center",
-          background: "var(--surface-lowest)", borderRadius: 12, padding: "16px 20px",
-          marginBottom: 24, boxShadow: "0 2px 20px rgba(26,28,26,0.03)",
-          border: "1px solid var(--outline-ghost)"
-        }}>
-          <div style={{ textAlign: "center", flex: 1 }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--ink-accent)", fontFamily: "'Outfit',sans-serif", marginBottom: 2 }}>{stats.total}</div>
-            <div style={{ fontSize: 11, color: "var(--on-surface-variant)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600 }}>Total</div>
-          </div>
-          <div style={{ width: 1, height: 32, background: "var(--outline-ghost)" }} />
-          <div style={{ textAlign: "center", flex: 1 }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--ink-accent)", fontFamily: "'Outfit',sans-serif", marginBottom: 2 }}>{stats.currentStreak} <span style={{fontSize: 14}}>🔥</span></div>
-            <div style={{ fontSize: 11, color: "var(--on-surface-variant)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600 }}>Current Streak</div>
-          </div>
-          <div style={{ width: 1, height: 32, background: "var(--outline-ghost)" }} />
-          <div style={{ textAlign: "center", flex: 1 }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--ink-accent)", fontFamily: "'Outfit',sans-serif", marginBottom: 2 }}>{stats.longestStreak}</div>
-            <div style={{ fontSize: 11, color: "var(--on-surface-variant)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600 }}>Best Streak</div>
-          </div>
+      <div className="v2-head">
+        <div>
+          <p className="v2-eyebrow">Journal</p>
+          <h1 className="v2-h1">Your reflections.</h1>
+          {rows && <p className="v2-muted" style={{ marginTop: 6 }}>{total} reflection{total === 1 ? "" : "s"} · {favorites.length} favorite{favorites.length === 1 ? "" : "s"}</p>}
         </div>
+        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+          {onNew && <button type="button" className="v2-icon-btn" id="journal-new" onClick={onNew} aria-label="New reflection" title="New reflection"><IcPlus /></button>}
+          {onSettings && <GearButton onClick={onSettings} />}
+        </div>
+      </div>
+
+      {!rows && <p className="v2-muted">Loading…</p>}
+
+      {empty && (
+        <section className="v2-panel" style={{ textAlign: "center" }}>
+          <h2 className="v2-h2" style={{ fontSize: 18 }}>No reflections yet.</h2>
+          <p className="v2-muted" style={{ marginTop: 8 }}>Tap Reflect under any ayah in Read, or start one here.</p>
+          {onNew && <div style={{ marginTop: 16 }}><button className="v2-btn" onClick={onNew}>New reflection</button></div>}
+        </section>
       )}
 
-      {/* Search */}
-      {entries.length > 0 && (
-        <div style={{ marginBottom: 20 }}>
-          <input
-            id="journal-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reflections, verses, or tags…"
-            style={{ ...underlineInputStyle, width: "100%", boxSizing: "border-box" }}
-          />
-        </div>
-      )}
-
-      {/* M2 — Tag filter chips */}
-      {allTags.length > 0 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 28 }}>
-          {allTags.map((tag) => {
-            const active = activeTag === tag;
-            return (
-              <button
-                key={tag}
-                onClick={() => setActiveTag(active ? null : tag)}
-                style={{
-                  padding: "5px 14px", borderRadius: 40,
-                  border: "1px solid var(--outline-ghost)",
-                  background: active ? "var(--primary-light)" : "transparent",
-                  color: active ? "var(--ink-accent)" : "var(--on-surface-variant)",
-                  fontFamily: "'Outfit',sans-serif", fontSize: 12, fontWeight: active ? 600 : 400,
-                  cursor: "pointer", transition: "all 0.2s ease",
-                }}
-              >
-                {active ? "✓ " : ""}{tag}
-              </button>
-            );
-          })}
-          {activeTag && (
-            <button onClick={() => setActiveTag(null)} style={{ padding: "5px 14px", borderRadius: 40, border: "1px solid var(--outline-ghost)", background: "transparent", color: "var(--on-surface-variant)", fontFamily: "'Outfit',sans-serif", fontSize: 12, cursor: "pointer" }}>
-              × Clear
-            </button>
-          )}
-        </div>
-      )}
-
-      {entries.length === 0 && favorites.length === 0 ? (
-        <div style={{ padding: "80px 0", textAlign: "center" }}>
-          <div style={{ fontSize: 48, marginBottom: 20, opacity: 0.25 }}>✦</div>
-          <h2 style={{ fontFamily: "'Outfit',sans-serif", fontWeight: 600, color: "var(--on-surface)", marginBottom: 10, fontSize: 20 }}>
-            No reflections yet
-          </h2>
-          <p style={{ color: "var(--on-surface-variant)", fontFamily: "'Outfit',sans-serif", fontSize: 14, lineHeight: 1.7 }}>
-            Head over to the Reflect tab to begin your first Tadabbur.
-          </p>
-        </div>
-      ) : regularEntries.length === 0 && favoriteEntries.length === 0 ? (
-        <p style={{ color: "var(--on-surface-variant)", fontFamily: "'Outfit',sans-serif", fontSize: 14, textAlign: "center", padding: "48px 0" }}>
-          No reflections match {activeTag ? `"${activeTag}"` : `"${search}"`}.
-        </p>
-      ) : (
+      {rows && !empty && (
         <>
-        {regularEntries.map((entry) => {
-          const isExpanded = expanded[entry.id];
-          const shouldTruncate = entry.reflection.split("\n").length > 4 || entry.reflection.length > 300;
-          const displayText = !shouldTruncate || isExpanded
-            ? entry.reflection
-            : entry.reflection.slice(0, 300) + "…";
+          <div className="v2-seg wide" role="tablist" aria-label="Journal view">
+            {VIEWS.map((v) => (
+              <button key={v.id} role="tab" aria-selected={view === v.id} aria-pressed={view === v.id} onClick={() => setView(v.id)}>
+                {v.label}{v.id === "favorites" ? ` (${favorites.length})` : ""}
+              </button>
+            ))}
+          </div>
 
-          return (
-            <div key={entry.id} style={cardStyle}>
-              {/* Header row */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-                <div>
-                  <div style={{ fontFamily: "'Outfit',sans-serif", color: "var(--on-surface)", fontSize: 17, fontWeight: 600 }}>
-                    {entry.surahName}
-                    <span style={{ color: "var(--on-surface-variant)", fontSize: 13, fontWeight: 400, marginLeft: 8 }}>
-                      {entry.surahNumber}:{entry.startAyah}{entry.startAyah !== entry.endAyah ? `–${entry.endAyah}` : ""}
-                    </span>
-                  </div>
-                  <div style={{ color: "var(--on-surface-variant)", fontSize: 11, fontFamily: "'Outfit',sans-serif", marginTop: 3, fontWeight: 400 }}>
-                    {new Date(entry.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {/* M5 — Copy reflection */}
-                  <button onClick={() => handleCopyReflection(entry)} style={chipBtnStyle} title="Copy reflection text">📋</button>
-                  {/* H4 — Share */}
-                  <button onClick={() => shareEntry(entry, showToast)} style={chipBtnStyle} title="Share reflection">↗</button>
-                  <button onClick={() => { setEditEntry(entry); setEditText(entry.reflection); }} style={chipBtnStyle}>Edit</button>
-                  <button onClick={() => setDeleteTarget(entry)} style={{ ...chipBtnStyle, color: "var(--danger)" }}>Delete</button>
-                </div>
-              </div>
+          <input id="journal-search" className="v2-input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder={view === "favorites" ? "Search favorites…" : "Search notes, surahs, tags…"} aria-label="Search the journal" style={{ margin: "16px 0 12px" }} />
 
-              {/* M2 — Tags row */}
-              {(entry.tags ?? []).length > 0 && (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
-                  {(entry.tags ?? []).map((tag) => (
-                    <span
-                      key={tag}
-                      onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                      style={{
-                        padding: "3px 10px", borderRadius: 40,
-                        background: activeTag === tag ? "var(--primary-light)" : "var(--surface-low)",
-                        color: "var(--ink-accent)",
-                        fontFamily: "'Outfit',sans-serif", fontSize: 11, fontWeight: 600,
-                        cursor: "pointer", transition: "all 0.2s ease",
-                      }}
-                    >
-                      {tag}
-                    </span>
+          {view !== "favorites" && (typesPresent.length > 1 || tagsPresent.length > 0) && (
+            <div className="v2-filter-rows">
+              {typesPresent.length > 1 && (
+                <div className="v2-chips scroll" role="group" aria-label="Filter by type">
+                  {typesPresent.map((t) => (
+                    <button key={t.value} className="v2-chip" aria-pressed={type === t.value} onClick={() => setType(type === t.value ? null : t.value)}>{t.label}</button>
                   ))}
                 </div>
               )}
-
-              {/* Arabic */}
-              <div style={{ textAlign: "center", direction: "rtl", background: "var(--surface-low)", borderRadius: 12, padding: "20px 24px", marginBottom: 20, lineHeight: 2.6 }}>
-                {entry.arabic.map((a) => (
-                  <span key={a.number} style={{ fontFamily: "'Noto Naskh Arabic','Amiri',serif", fontSize: 22, color: "var(--on-surface)" }}>
-                    {a.text}{" "}
-                    <span style={{ fontSize: 12, color: "var(--ink-accent)", opacity: 0.85 }}>﴿{a.number}﴾</span>{" "}
-                  </span>
-                ))}
-              </div>
-
-              {/* English */}
-              <div style={{ marginBottom: 24 }}>
-                {entry.english.map((a) => (
-                  <p key={a.number} style={{ fontFamily: "'Outfit',sans-serif", fontSize: 13.5, lineHeight: 1.8, color: "var(--on-surface-variant)", margin: "0 0 8px", fontWeight: 400 }}>
-                    <span style={{ color: "var(--ink-accent)", fontSize: 10, fontWeight: 600, marginRight: 4 }}>[{a.number}]</span>
-                    {a.text}
-                  </p>
-                ))}
-              </div>
-
-              {/* Reflection */}
-              {displayText !== "Favorited Ayah" && (
-                <p style={{ fontFamily: "'Outfit',sans-serif", fontSize: 17, lineHeight: 1.9, color: "var(--on-surface)", fontStyle: "italic", margin: 0, whiteSpace: "pre-wrap", fontWeight: 400 }}>
-                  {displayText}
-                </p>
-              )}
-              {shouldTruncate && (
-                <button
-                  onClick={() => setExpanded((p) => ({ ...p, [entry.id]: !isExpanded }))}
-                  style={{ background: "none", border: "none", color: "var(--ink-accent)", cursor: "pointer", fontFamily: "'Outfit',sans-serif", fontSize: 13, fontWeight: 500, padding: "8px 0 0", transition: "opacity 0.3s ease" }}
-                >
-                  {isExpanded ? "Show less ↑" : "Read more ↓"}
-                </button>
+              {tagsPresent.length > 0 && (
+                <div className="v2-chips scroll" role="group" aria-label="Filter by tag">
+                  {tagsPresent.map((t) => (
+                    <button key={t} className="v2-chip" aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</button>
+                  ))}
+                </div>
               )}
             </div>
-          );
-        })}
-        {favoriteEntries.length > 0 && (
-          <div style={{ marginTop: 40, paddingTop: 24, borderTop: "1px dashed var(--outline-ghost)" }}>
-            <h3 style={{ fontFamily: "'Outfit',sans-serif", fontWeight: 600, color: "var(--on-surface)", fontSize: 18, marginBottom: 20 }}>Favorites</h3>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              {favoriteEntries.map((entry) => (
-                <div key={entry.id} style={{ ...cardStyle, padding: "16px", flex: "1 1 200px", maxWidth: 280, display: "flex", flexDirection: "column", gap: 12 }}>
-                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span onClick={() => jumpToFavorite(entry)} style={{ display: "inline-block", background: "var(--primary-light)", color: "var(--ink-accent)", fontFamily: "'Outfit',sans-serif", fontSize: 14, fontWeight: 700, padding: "6px 14px", borderRadius: 20, letterSpacing: "0.04em", cursor: "pointer", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(26,77,46,0.18)"} onMouseLeave={(e) => e.currentTarget.style.background = "var(--primary-light)"}>
-                        Surah {entry.surahNumber} : {entry.startAyah}
-                    </span>
-                    <button onClick={() => setDeleteTarget(entry)} style={{ background: "transparent", border: "none", color: "var(--danger)", fontSize: 16, cursor: "pointer", opacity: 0.6 }} onMouseEnter={(e) => e.currentTarget.style.opacity = 1} onMouseLeave={(e) => e.currentTarget.style.opacity = 0.6}>×</button>
-                   </div>
-                </div>
+          )}
+
+          {view === "reflections" && (
+            <div className="v2-list">
+              {filtered.length === 0 && <p className="v2-muted" style={{ padding: "24px 0" }}>No reflections match.</p>}
+              {filtered.map(({ entry, followUps }) => (
+                <NoteCard key={entry.id} entry={entry} followUps={followUps} {...cardProps} />
               ))}
             </div>
-          </div>
-        )}
-        </>
-      )}
+          )}
 
-      {/* Edit Modal */}
-      {editEntry && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(26,28,26,0.48)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9000, padding: 20, animation: "fadeIn 0.25s ease" }}>
-          <div style={{ background: "var(--surface-lowest)", borderRadius: 20, padding: 32, maxWidth: 560, width: "100%", boxShadow: "0 40px 80px rgba(26,28,26,0.06)" }}>
-            <h3 style={{ fontFamily: "'Outfit',sans-serif", fontWeight: 600, color: "var(--on-surface)", margin: "0 0 4px", fontSize: 18 }}>Edit Reflection</h3>
-            <p style={{ color: "var(--on-surface-variant)", fontFamily: "'Outfit',sans-serif", fontSize: 12, margin: "0 0 20px" }}>
-              {editEntry.surahName} {editEntry.surahNumber}:{editEntry.startAyah}
-              {editEntry.startAyah !== editEntry.endAyah ? `–${editEntry.endAyah}` : ""}
-            </p>
-            <textarea
-              id="edit-reflection-input"
-              ref={editRef}
-              value={editText}
-              onChange={(e) => setEditText(e.target.value)}
-              rows={6}
-              style={{ ...underlineInputStyle, width: "100%", boxSizing: "border-box", resize: "none", fontSize: 14, lineHeight: 1.8, overflow: "hidden" }}
-            />
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
-              <button onClick={() => setEditEntry(null)} style={ghostBtnStyle}>Cancel</button>
-              <button onClick={handleEditSave} style={primaryBtnStyle}>Save Changes</button>
+          {view === "surah" && (
+            <div className="v2-list">
+              {bySurah.length === 0 && <p className="v2-muted" style={{ padding: "24px 0" }}>No reflections match.</p>}
+              {bySurah.map((g) => {
+                const isOpen = openSurah === g.n || (q && bySurah.length <= 3);
+                return (
+                  <section key={g.n} className="v2-group">
+                    <button type="button" className="v2-group-head" aria-expanded={!!isOpen} onClick={() => setOpenSurah(isOpen ? null : g.n)}>
+                      <span className="num">{g.n}</span>
+                      <span className="name">{g.name}</span>
+                      <span className="v2-muted">{g.items.length} note{g.items.length === 1 ? "" : "s"}</span>
+                    </button>
+                    {isOpen && (
+                      <div className="v2-list" style={{ marginTop: 12 }}>
+                        {g.items.slice().sort((a, b) => a.entry.startAyah - b.entry.startAyah).map(({ entry, followUps }) => (
+                          <NoteCard key={entry.id} entry={entry} followUps={followUps} {...cardProps} />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
-          </div>
-        </div>
+          )}
+
+          {view === "favorites" && (
+            <div className="v2-list">
+              {favFiltered.length === 0 && <p className="v2-muted" style={{ padding: "24px 0" }}>{favorites.length ? "No favorites match." : "Tap the heart under an ayah in Read to keep it here."}</p>}
+              {favFiltered.map((f) => (
+                <article key={f.verseKey} className="v2-note">
+                  <header className="v2-note-head">
+                    <button type="button" className="v2-note-ref" onClick={() => openInRead?.(f.surahNumber, f.ayah)}>
+                      <Highlight text={`${f.surahName} ${f.verseKey}`} q={q} />
+                    </button>
+                  </header>
+                  {f.arabic && <p className="v2-fav-ar" lang="ar">{f.arabic}</p>}
+                  {f.english && <p className="v2-note-text clamp"><Highlight text={f.english} q={q} /></p>}
+                  <div className="v2-note-actions">
+                    <button type="button" onClick={() => openInRead?.(f.surahNumber, f.ayah)}>Open in Read</button>
+                    <button type="button" onClick={() => openReflect?.({ surahNum: f.surahNumber, start: f.ayah, end: f.ayah })}>Reflect</button>
+                    <button type="button" className="danger" onClick={() => setDeleteTarget({ kind: "fav", item: f })}>Remove</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {deleteTarget && (
         <ConfirmModal
-          message={`Delete your reflection on ${deleteTarget.surahName} ${deleteTarget.surahNumber}:${deleteTarget.startAyah}? This cannot be undone.`}
+          message={deleteTarget.kind === "fav"
+            ? `Remove ${deleteTarget.item.surahName} ${deleteTarget.item.verseKey} from favorites?`
+            : deleteTarget.item.parentId ? "Delete this follow-up?" : "Delete this reflection and its follow-ups? This can't be undone."}
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
-          confirmLabel="Delete"
+          confirmLabel={deleteTarget.kind === "fav" ? "Remove" : "Delete"}
           danger
         />
       )}

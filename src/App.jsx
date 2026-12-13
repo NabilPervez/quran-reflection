@@ -10,6 +10,7 @@ import Toast       from "./components/Toast";
 import { FONT_LAYERS, loadFontScales } from "./lib/fonts";
 import { PrivacyPage, DataPage } from "./components/LegalPages";
 import { useBackClose } from "./lib/useBackClose";
+import ReflectSheet from "./components/ReflectSheet";
 
 // Standalone pages with real URLs, so the Play listing can link to them and
 // Android's back button walks the history as expected.
@@ -52,16 +53,19 @@ export default function App() {
   const [playback, setPlayback]     = useState(loadPlayback);
   useEffect(() => { savePlayback(playback); }, [playback]);
   const [toast, setToast]           = useState(null);
-  const [journalKey, setJournalKey] = useState(0);
+  // Bumped after any save/delete so every screen reloads its data
+  const [dataVersion, setDataVersion] = useState(0);
+  const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
+  const [reflectSpec, setReflectSpec] = useState(null); // open Reflect sheet
   const [firstVisit, setFirstVisit] = useState(false);
   const [theme, setTheme]           = useState(() => localStorage.getItem("qr_theme") || "system");
   const [colorScheme, setColorScheme] = useState(() => localStorage.getItem("qr_color_scheme") || "default");
   const [translation, setTranslation] = useState(() => localStorage.getItem("qr_translation") || "en.sahih");
+  const [translation2, setTranslation2] = useState(() => localStorage.getItem("qr_translation2") || "");
   const [reciter, setReciter] = useState(() => localStorage.getItem("qr_reciter") || "ar.alafasy");
 
   // Per-layer reader font scales (multipliers on the responsive base sizes)
   const [fontScales, setFontScales] = useState(loadFontScales);
-  const [readHandoff, setReadHandoff] = useState(null);
   const [page, setPage] = useState(pageFromLocation);
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -80,10 +84,16 @@ export default function App() {
     if (MAIN_TABS.includes(next)) { setScreen(null); setTabState(next); }
   };
 
-  const handleReflect = (handoff) => {
-    setReadHandoff(handoff);
-    setScreen("reflect");
-  };
+  const [readNonce, setReadNonce] = useState(0);
+  // Reflect opens as a sheet over whatever you're reading
+  const openReflect = useCallback((spec) => setReflectSpec(spec), []);
+  const openNewReflection = () => setScreen("reflect");
+  const openInRead = useCallback((s, a) => {
+    try { localStorage.setItem("qr_bookmark_ayah", `${s}:${a}`); } catch { /* storage blocked */ }
+    setScreen(null);
+    setTabState("read");
+    setReadNonce((n) => n + 1);
+  }, []);
 
   // Every screen opens at the top (D10)
   useEffect(() => { try { window.history.scrollRestoration = "manual"; } catch { /* old browsers */ } }, []);
@@ -127,13 +137,14 @@ export default function App() {
     localStorage.setItem("qr_color_scheme", colorScheme);
     localStorage.setItem("qr_translation", translation);
     localStorage.setItem("qr_reciter", reciter);
+    localStorage.setItem("qr_translation2", translation2);
     const root = document.documentElement;
     root.removeAttribute("data-theme");
     root.removeAttribute("data-color-scheme");
     if (theme === "dark")  root.setAttribute("data-theme", "dark");
     if (theme === "light") root.setAttribute("data-theme", "light");
     if (colorScheme !== "default") root.setAttribute("data-color-scheme", colorScheme);
-  }, [theme, colorScheme, translation, reciter]);
+  }, [theme, colorScheme, translation, translation2, reciter]);
 
   // Push the font scales onto the root element so every var(--*-size) picks
   // them up, and persist each one.
@@ -196,11 +207,11 @@ export default function App() {
       <div className="app-shell" hidden={!!page} style={{ minHeight: "100dvh", background: "var(--surface-low)", maxWidth: "var(--content-max)", margin: "0 auto", position: "relative" }}>
         <div key={view} style={{ animation: "pageFade 0.28s ease" }}>
           <ErrorBoundary key={`eb-${view}`}>
-            {view === "home"     && <HomeTab setTab={switchTab} onSettings={openSettings} translation={translation} onReflect={handleReflect} />}
-            {view === "read"     && <ReadTab translation={translation} reciter={reciter} onReflect={handleReflect} showToast={showToast} playback={playback} setPlayback={setPlayback} setFontScales={setFontScales} onSettings={openSettings} />}
-            {view === "reflect"  && <ReflectTab translation={translation} reciter={reciter} onSaved={() => { setJournalKey((k) => k + 1); closeScreen(); }} showToast={showToast} readHandoff={readHandoff} clearHandoff={() => setReadHandoff(null)} onSettings={openSettings} />}
-            {view === "journal"  && <JournalTab refreshKey={journalKey} showToast={showToast} onSettings={openSettings} setTab={switchTab} />}
-            {view === "settings" && <SettingsTab onOpenPage={openPage} translation={translation} setTranslation={setTranslation} reciter={reciter} setReciter={setReciter} fontScales={fontScales} setFontScales={setFontScales} showToast={showToast} theme={theme} setTheme={setTheme} colorScheme={colorScheme} setColorScheme={setColorScheme} playback={playback} setPlayback={setPlayback} onBack={closeScreen} />}
+            {view === "home"     && <HomeTab setTab={switchTab} onSettings={openSettings} translation={translation} openReflect={openReflect} openInRead={openInRead} dataVersion={dataVersion} />}
+            {view === "read"     && <ReadTab key={readNonce} translation={translation} translation2={translation2} reciter={reciter} openReflect={openReflect} showToast={showToast} playback={playback} setPlayback={setPlayback} setFontScales={setFontScales} onSettings={openSettings} dataVersion={dataVersion} />}
+            {view === "reflect"  && <ReflectTab translation={translation} onSaved={() => { bumpData(); closeScreen(); }} onBack={closeScreen} showToast={showToast} />}
+            {view === "journal"  && <JournalTab dataVersion={dataVersion} showToast={showToast} onSettings={openSettings} onNew={openNewReflection} openReflect={openReflect} openInRead={openInRead} />}
+            {view === "settings" && <SettingsTab onOpenPage={openPage} translation={translation} setTranslation={setTranslation} translation2={translation2} setTranslation2={setTranslation2} reciter={reciter} setReciter={setReciter} onDataChanged={bumpData} fontScales={fontScales} setFontScales={setFontScales} showToast={showToast} theme={theme} setTheme={setTheme} colorScheme={colorScheme} setColorScheme={setColorScheme} playback={playback} setPlayback={setPlayback} onBack={closeScreen} />}
           </ErrorBoundary>
         </div>
         <BottomNav tab={tab} setTab={switchTab} />
@@ -223,6 +234,17 @@ export default function App() {
         <div className="v2-banner pill" role="status">
           Welcome. Your reflections are saved only on this device.
         </div>
+      )}
+
+      {reflectSpec && (
+        <ReflectSheet
+          key={JSON.stringify([reflectSpec.surahNum, reflectSpec.start, reflectSpec.entry?.id, reflectSpec.parent?.id])}
+          spec={reflectSpec}
+          translation={translation}
+          showToast={showToast}
+          onSaved={bumpData}
+          onClose={() => { setReflectSpec(null); bumpData(); }}
+        />
       )}
 
       {toast && (

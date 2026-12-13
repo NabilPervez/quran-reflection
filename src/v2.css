@@ -157,3 +157,73 @@
 .v2-sheet .v2-tafsir-body { font: 400 calc(15px * var(--trans-scale, 1))/1.8 'Outfit', sans-serif; color: var(--on-surface); }
 .v2-tafsir-body p { margin: 0 0 12px; }
 .v2-tafsir-body h2, .v2-tafsir-body h3, .v2-tafsir-body h4 { font: 600 16px/1.4 'Outfit', sans-serif; margin: 16px 0 8px; color: var(--on-surface); }
+
+/* Dialog (confirm) */
+.v2-overlay.center { align-items: center; padding: 20px; }
+.v2-dialog { background: var(--surface-lowest); border: 1px solid var(--outline-ghost); border-radius: 20px; padding: 28px; width: 100%; max-width: 380px; animation: v2sheet .25s cubic-bezier(.16,1,.3,1); }
+.v2-btn.danger { background: var(--danger); color: #fff; }
+
+/* Reflect form */
+.v2-form { display: grid; gap: 22px; }
+.v2-pin { display: grid; gap: 10px; }
+.v2-pin-text { display: grid; gap: 8px; text-align: left; border: 1px solid var(--outline-ghost); background: var(--surface-lowest); border-radius: 14px; padding: 14px 16px; cursor: pointer; color: var(--on-surface); }
+.v2-pin-text .ar { font: 400 calc(20px * var(--ayah-scale, 1))/1.9 'Noto Naskh Arabic', 'Amiri', serif; direction: rtl; text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.v2-pin-text .en { font: 400 14px/1.6 'Outfit', sans-serif; color: var(--verse-translation); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v2-pin-text.open .ar, .v2-pin-text.open .en { -webkit-line-clamp: unset; display: block; }
+.v2-range { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v2-chip:disabled { opacity: .35; cursor: not-allowed; }
+.v2-chip.ghost { border-style: dashed; }
+.v2-prompts { display: flex; flex-wrap: wrap; gap: 6px; }
+.v2-prompt { border: 0; background: var(--primary-light); color: var(--ink-accent); border-radius: 10px; padding: 8px 12px; font: 500 13px/1.3 'Outfit', sans-serif; cursor: pointer; text-align: left; }
+.v2-add-tag { display: flex; gap: 8px; margin-top: 10px; }
+.v2-add-tag .v2-input { padding: 10px 14px; font-size: 15px; }
+.v2-form-actions { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(to top, var(--surface-low) 70%, transparent); }
+
+/* Notes (Journal + under an ayah) */
+.v2-list { display: grid; gap: 12px; }
+.v2-note { background: var(--surface-lowest); border: 1px solid var(--outline-ghost); border-radius: 16px; padding: 16px 18px; display: grid; gap: 10px; min-width: 0; }
+.v2-note-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v2-note-ref { border: 0; background: none; padding: 0; font: 600 15px/1.3 'Outfit', sans-serif; color: var(--on-surface); cursor: pointer; text-align: left; }
+.v2-note-ref:hover { color: var(--ink-accent); }
+.v2-badge { font: 500 11px/1 'Outfit', sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-accent); background: var(--primary-light); border-radius: 999px; padding: 5px 9px; }
+.v2-note-text { font: 400 16px/1.7 'Outfit', sans-serif; color: var(--on-surface); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.v2-note-text.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.v2-note-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.v2-tag { font: 400 12px/1 'Outfit', sans-serif; color: var(--on-surface-variant); border: 1px solid var(--outline-ghost); border-radius: 999px; padding: 5px 10px; }
+.v2-mark { background: color-mix(in srgb, var(--primary) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.v2-note-verse { border-left: 2px solid var(--primary-container); padding: 2px 0 2px 12px; display: grid; gap: 6px; }
+.v2-note-verse .ar { font: 400 calc(19px * var(--ayah-scale, 1))/1.9 'Noto Naskh Arabic', 'Amiri', serif; direction: rtl; text-align: right; margin: 0; color: var(--on-surface); }
+.v2-note-verse .en { font: 400 14px/1.6 'Outfit', sans-serif; color: var(--verse-translation); margin: 0; }
+.v2-followups { border-top: 1px solid var(--outline-ghost); padding-top: 10px; display: grid; gap: 10px; }
+.v2-followup { padding-left: 12px; border-left: 2px solid var(--outline-ghost); display: grid; gap: 4px; }
+.v2-note-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0 -8px -6px; }
+.v2-note-actions button { border: 0; background: none; padding: 8px; min-height: 36px; border-radius: 8px; font: 500 14px/1 'Outfit', sans-serif; color: var(--ink-accent); cursor: pointer; }
+.v2-note-actions button:active { background: var(--primary-light); }
+.v2-note-actions button.danger { color: var(--danger); }
+.v2-note-actions.small button { font-size: 13px; min-height: 30px; padding: 6px 8px; }
+.v2-fav-ar { font: 400 calc(20px * var(--ayah-scale, 1))/1.9 'Noto Naskh Arabic', 'Amiri', serif; direction: rtl; text-align: right; margin: 0; color: var(--on-surface); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Journal */
+.v2-seg.wide { display: flex; width: 100%; }
+.v2-seg.wide button { flex: 1; padding: 10px 8px; white-space: nowrap; }
+.v2-filter-rows { display: grid; gap: 8px; margin-bottom: 16px; }
+.v2-chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--pad-x)); padding: 0 var(--pad-x); }
+.v2-chips.scroll::-webkit-scrollbar { display: none; }
+.v2-chips.scroll .v2-chip { white-space: nowrap; flex-shrink: 0; }
+.v2-group-head { width: 100%; display: flex; align-items: center; gap: 12px; border: 1px solid var(--outline-ghost); background: var(--surface-lowest); border-radius: 14px; padding: 14px 16px; cursor: pointer; color: var(--on-surface); text-align: left; }
+.v2-group-head .num { font: 500 13px/1 'Outfit', sans-serif; color: var(--on-surface-variant); min-width: 28px; font-variant-numeric: tabular-nums; }
+.v2-group-head .name { font: 600 16px/1.2 'Outfit', sans-serif; flex: 1; }
+.v2-results { display: grid; border: 1px solid var(--outline-ghost); border-radius: 14px; overflow: hidden; background: var(--surface-lowest); }
+.v2-results button { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 12px 16px; font: 400 15px/1.2 'Outfit', sans-serif; color: var(--on-surface); cursor: pointer; text-align: left; border-bottom: 1px solid var(--outline-ghost); }
+.v2-results button:last-child { border-bottom: 0; }
+.v2-results button .num { color: var(--ink-accent); font-weight: 600; min-width: 26px; }
+
+/* Read: more row, draft dot, notes on the ayah, second translation */
+.v2-actions.more { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--outline-ghost); }
+.v2-action:disabled { opacity: .35; cursor: not-allowed; }
+.v2-dot-wrap { position: relative; display: inline-flex; }
+.v2-dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface-low); }
+.v2-ayah-notes { margin-top: 20px; text-align: left; }
+.v2-notes-toggle { display: block; margin: 0 auto; border: 1px solid var(--outline-ghost); background: var(--surface-lowest); border-radius: 999px; padding: 10px 18px; font: 500 14px/1 'Outfit', sans-serif; color: var(--ink-accent); cursor: pointer; }
+.v2-en.second { font-size: calc(var(--trans-size) * .92); color: var(--on-surface-variant); border-top: 1px solid var(--outline-ghost); padding-top: 14px; }
+.v2-en.second .v2-eyebrow { display: block; margin-bottom: 6px; font-size: 11px; }

@@ -48,3 +48,20 @@ export function plainText(html = "") {
 }
 
 export const BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ";
+
+/** Split text around case-insensitive matches of q, for <mark> highlighting. */
+export function splitHighlight(text = "", q = "") {
+  const needle = q.trim();
+  if (!needle) return [{ t: text, hit: false }];
+  const parts = [];
+  const lower = text.toLowerCase(), n = needle.toLowerCase();
+  let i = 0;
+  while (i <= text.length) {
+    const j = lower.indexOf(n, i);
+    if (j === -1) { if (i < text.length) parts.push({ t: text.slice(i), hit: false }); break; }
+    if (j > i) parts.push({ t: text.slice(i, j), hit: false });
+    parts.push({ t: text.slice(j, j + n.length), hit: true });
+    i = j + n.length;
+  }
+  return parts.length ? parts : [{ t: text, hit: false }];
+}

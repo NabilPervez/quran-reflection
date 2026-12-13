@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useBackClose } from "../lib/useBackClose";
 
 const IcClose = () => (
@@ -26,7 +27,7 @@ export default function Sheet({ title, eyebrow, onClose, children, footer, wide 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return (
+  return createPortal(
     <div className="v2-overlay" onClick={onClose}>
       <div
         className={`v2-sheet${wide ? " wide" : ""}`}
@@ -47,6 +48,7 @@ export default function Sheet({ title, eyebrow, onClose, children, footer, wide 
         <div className="v2-sheet-body">{children}</div>
         {footer && <div className="v2-sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

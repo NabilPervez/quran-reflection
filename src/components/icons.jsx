@@ -25,3 +25,5 @@ export const IcGear = () => (
 export const GearButton = ({ onClick }) => (
   <button type="button" className="v2-icon-btn" id="settings-btn" onClick={onClick} aria-label="Settings" title="Settings"><IcGear /></button>
 );
+export const IcMore = () => <S><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></S>;
+export const IcChart = () => <S><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></S>;

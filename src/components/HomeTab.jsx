@@ -65,7 +65,7 @@ function WeeklyChart({ weeks }) {
   );
 }
 
-export default function HomeTab({ setTab, onSettings, translation, onReflect }) {
+export default function HomeTab({ setTab, onSettings, translation, openReflect: onReflect }) {
   const [votd, setVotd] = useState(null);
   useEffect(() => {
     const c = new AbortController();

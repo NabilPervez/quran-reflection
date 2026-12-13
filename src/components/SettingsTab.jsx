@@ -6,10 +6,10 @@ import { secondaryBtnStyle, settingsSectionStyle, settingsTitleStyle, settingsDe
 import ConfirmModal from "./ConfirmModal";
 import { IcBack } from "./icons";
 import { REPEAT_OPTIONS, canSpeak, englishVoices, speakOnce, stopSpeaking } from "../lib/playback";
-import { RECITERS } from "../lib/api";
+import { RECITERS, TRANSLATIONS } from "../lib/api";
 import { FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, clampFontScale } from "../lib/fonts";
 
-export default function SettingsTab({ onOpenPage, translation, setTranslation, reciter, setReciter, fontScales, setFontScales, showToast, theme, setTheme, colorScheme, setColorScheme, playback, setPlayback, onBack }) {
+export default function SettingsTab({ onOpenPage, translation, setTranslation, translation2 = "", setTranslation2, onDataChanged, reciter, setReciter, fontScales, setFontScales, showToast, theme, setTheme, colorScheme, setColorScheme, playback, setPlayback, onBack }) {
   const [voices, setVoices] = useState([]);
   useEffect(() => {
     if (!canSpeak) return;
@@ -55,6 +55,7 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
       const existing = await dbExportAll();
       const result = await applyImport(planImport(existing, incoming));
       setEntryCount((await dbGetAll()).length);
+      onDataChanged?.();
       const parts = [];
       if (result.added) parts.push(`${result.added} new`);
       if (result.updated) parts.push(`${result.updated} updated`);
@@ -78,6 +79,7 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
 
   const handleClearFinal = async () => {
     await dbClear();
+    onDataChanged?.();
     setClearConfirm2(false);
     setEntryCount(0);
     showToast("All data cleared");
@@ -105,16 +107,6 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
     { value: "fajr", label: "Fajr Glow" },
     { value: "medina", label: "Vibrant Medina" },
     { value: "gilded-amethyst", label: "Gilded Amethyst" },
-  ];
-
-  const translationOptions = [
-    { value: "en.sahih", label: "Saheeh International" },
-    { value: "en.ahmedali", label: "Ahmed Ali" },
-    { value: "en.ahmedraza", label: "Ahmed Raza Khan" },
-    { value: "en.arberry", label: "A. J. Arberry" },
-    { value: "en.asad", label: "Muhammad Asad" },
-    { value: "en.daryabadi", label: "Abdul Majid Daryabadi" },
-    { value: "en.itani", label: "Clear Quran Talal Itani" },
   ];
 
   return (
@@ -160,16 +152,19 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
 
       {/* Translation */}
       <div style={settingsSectionStyle}>
-        <h2 style={settingsTitleStyle}>English Translation</h2>
-        <div style={{ marginBottom: 20 }}>
-          <select
-            value={translation}
-            onChange={(e) => setTranslation(e.target.value)}
-            className="v2-select"
-          >
-            {translationOptions.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
+        <h2 style={settingsTitleStyle}>English translation</h2>
+        <p style={settingsDescStyle}>Shown under the Arabic. Add a second one to compare them side by side.</p>
+        <div className="v2-field" style={{ marginBottom: 14 }}>
+          <label className="v2-label" htmlFor="translation-1">Main</label>
+          <select id="translation-1" value={translation} onChange={(e) => setTranslation(e.target.value)} className="v2-select">
+            {TRANSLATIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
+        </div>
+        <div className="v2-field" style={{ marginBottom: 20 }}>
+          <label className="v2-label" htmlFor="translation-2">Second (optional)</label>
+          <select id="translation-2" value={translation2} onChange={(e) => setTranslation2?.(e.target.value)} className="v2-select">
+            <option value="">None</option>
+            {TRANSLATIONS.filter((t) => t.value !== translation).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
         </div>
       </div>

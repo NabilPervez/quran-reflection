@@ -139,6 +139,12 @@ export function logPut(row) {
 export const draftGet = (key) => run(D, "readonly", (s) => s.get(key));
 export const draftGetAll = () => all(D);
 export const draftPut = (draft) => run(D, "readwrite", (s) => s.put({ ...draft, updatedAt: Date.now() }));
+/** A new-reflection draft that starts at this ayah (any range), newest first. */
+export async function draftFindNew(surah, ayah) {
+  const prefix = `new:${surah}:${ayah}-`;
+  const rows = (await all(D)).filter((d) => d.key.startsWith(prefix) && d.text?.trim());
+  return rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] ?? null;
+}
 export const draftDelete = (key) => run(D, "readwrite", (s) => s.delete(key));
 
 // ── Import ───────────────────────────────────────────────────────────────────

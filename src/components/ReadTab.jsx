@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { fetchAyah } from "../lib/api";
-import { favGetAll, favPut, favDelete } from "../lib/db";
+import { fetchAyah, prefetchAyah, translationLabel } from "../lib/api";
+import { favGetAll, favPut, favDelete, dbGetAll, draftFindNew, logRead } from "../lib/db";
 import { SURAHS } from "../lib/data";
 import { pageContainerStyle } from "../lib/styles";
 import AyahAudio from "./AyahAudio";
 import TableOfContents from "./TableOfContents";
 import EnglishSpeak from "./EnglishSpeak";
 import { repeatLabel, nextRepeat, stopSpeaking } from "../lib/playback";
-import { IcRepeat, IcHeart, IcBook, IcPen, IcMinus, IcPlus, GearButton } from "./icons";
+import { IcRepeat, IcHeart, IcBook, IcPen, IcMinus, IcPlus, IcMore, GearButton } from "./icons";
+import Sheet from "./Sheet";
+import NoteCard from "./NoteCard";
 import { clampFontScale, FONT_SCALE_STEP } from "../lib/fonts";
 import { sanitizeHtml } from "../lib/sanitize";
 import { useBackClose } from "../lib/useBackClose";
@@ -37,7 +39,7 @@ function skeletonLine(widthPct) {
   };
 }
 
-export default function ReadTab({ translation, reciter, onReflect, showToast, onSettings, playback, setPlayback, setFontScales }) {
+export default function ReadTab({ translation, translation2 = "", reciter, openReflect, showToast, onSettings, playback, setPlayback, setFontScales, dataVersion = 0 }) {
   // Hands-free reading: which player should auto-start on the next ayah
   const [autoKind, setAutoKind] = useState(null);
   const [arNonce, setArNonce] = useState(0);
@@ -57,6 +59,10 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState("");
   const [showContents, setShowContents] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [notes, setNotes] = useState([]);       // threads touching this ayah
+  const [showNotes, setShowNotes] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
 
   // H4 — Independent verse layer toggles: each can be on/off independently
   const [showArabic, setShowArabic] = useState(
@@ -109,8 +115,14 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
     setShowTafsir(false); // hide tafsir initially
 
     const controller = new AbortController();
-    fetchAyah(currentPos.surah, currentPos.ayah, controller.signal, translation)
-      .then((data) => { setAyah(data); setLoading(false); setContentKey((k) => k + 1); })
+    fetchAyah(currentPos.surah, currentPos.ayah, controller.signal, translation, translation2)
+      .then((data) => {
+        setAyah(data); setLoading(false); setContentKey((k) => k + 1);
+        // Warm the next ayah so Next feels instant
+        const sd = SURAHS.find((x) => x[0] === currentPos.surah);
+        if (sd && currentPos.ayah < sd[2]) prefetchAyah(currentPos.surah, currentPos.ayah + 1, translation, translation2);
+        else if (currentPos.surah < 114) prefetchAyah(currentPos.surah + 1, 1, translation, translation2);
+      })
       .catch((err) => {
         if (err.name !== "AbortError") {
           setFetchError("Could not load this Ayah. Please check your internet connection.");
@@ -119,7 +131,25 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
       });
 
     return () => controller.abort();
-  }, [currentPos, translation]);
+  }, [currentPos, translation, translation2]);
+
+  // Your notes on this ayah, and whether a draft is waiting
+  useEffect(() => {
+    let alive = true;
+    const { surah: s, ayah: a } = currentPos;
+    dbGetAll().then((rows) => {
+      if (!alive) return;
+      const touching = rows.filter((r) => Number(r.surahNumber) === s && r.startAyah <= a && a <= r.endAyah);
+      const ids = new Set(touching.map((r) => r.id));
+      const threads = touching.filter((r) => !r.parentId || !ids.has(r.parentId)).map((r) => ({
+        entry: r, followUps: rows.filter((x) => x.parentId === r.id).sort((x, y) => x.createdAt - y.createdAt),
+      }));
+      setNotes(threads);
+    }).catch(() => {});
+    draftFindNew(s, a).then((d) => alive && setHasDraft(!!d)).catch(() => {});
+    return () => { alive = false; };
+  }, [currentPos, dataVersion]);
+  useEffect(() => { setShowNotes(false); }, [currentPos]);
 
   // Auto-bookmark when ayah changes
   useEffect(() => {
@@ -176,7 +206,9 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
   }, [manualNext, manualPrev]);
 
   // L5 — Swipe navigation, on the verse area only, never while selecting text
+  // Sheets render in a portal; React still bubbles their touches here, so check the DOM
   const onTouchStart = (e) => {
+    if (!e.currentTarget.contains(e.target)) { touchStartRef.current = null; return; }
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
   const onTouchEnd = (e) => {
@@ -196,6 +228,13 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
   }, [currentPos]);
 
   useBackClose(showContents, () => setShowContents(false), { escape: false });
+
+  const markListened = () => { logRead({ verseKey: `${currentPos.surah}:${currentPos.ayah}`, listened: true, newView: false }).catch(() => {}); };
+  const openTafsir = () => {
+    setShowTafsir(true);
+    logRead({ verseKey: `${currentPos.surah}:${currentPos.ayah}`, tafsir: true, newView: false }).catch(() => {});
+  };
+  const moreOpen = showMore || autoKind === "en";
 
   if (showContents) {
     return (
@@ -277,11 +316,8 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
           {showTranslit && ayah.transliteration && <p className="v2-tr">{ayah.transliteration}</p>}
           {showEnglish && <p className="v2-en">{ayah.english}</p>}
 
-          {showTafsir && (
-            <div className="v2-tafsir">
-              <h4>Tafsir Ibn Kathir</h4>
-              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(ayah.tafsir) }} />
-            </div>
+          {showEnglish && ayah.english2 && (
+            <p className="v2-en second"><span className="v2-eyebrow">{translationLabel(translation2)}</span>{ayah.english2}</p>
           )}
 
           <div className="v2-actions">
@@ -293,40 +329,73 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
               reciter={reciter}
               rate={playback?.arRate ?? 1}
               repeat={rep}
+              label="Play"
               autoStart={autoKind === "ar"}
               onPlayStart={() => { enStopRef.current?.(); setAutoKind((k) => (k === "ar" ? k : null)); }}
-              onComplete={() => handleComplete("ar")}
+              onComplete={() => { markListened(); handleComplete("ar"); }}
               onError={(msg) => showToast && showToast(msg, "error")}
             />
-            <EnglishSpeak
-              key={`en-${ayah.verseKey}`}
-              variant="action"
-              text={ayah.english}
-              rate={playback?.enRate ?? 1}
-              voice={playback?.enVoice ?? ""}
-              repeat={rep}
-              autoStart={autoKind === "en"}
-              register={(fn) => { enStopRef.current = fn; }}
-              onPlayStart={() => { setArNonce((n) => n + 1); setAutoKind((k) => (k === "en" ? k : null)); }}
-              onComplete={() => handleComplete("en")}
-            />
-            <button className="v2-action" aria-pressed={rep !== 1} onClick={() => {
-              const r = nextRepeat(rep);
-              setPlayback?.((p) => ({ ...p, repeat: r }));
-              showToast?.(r === 1 ? "Repeat off" : r === 0 ? "Repeats until you stop it" : `Repeats ${r} times`);
-            }}><IcRepeat />{repeatLabel(rep)}</button>
             <button className="v2-action fav" aria-pressed={!!favorites[favKey]} onClick={() => handleFavorite(ayah)}>
               <IcHeart />{favorites[favKey] ? "Favorited" : "Favorite"}
             </button>
-            <button className="v2-action" aria-pressed={showTafsir} aria-expanded={showTafsir} onClick={() => setShowTafsir(!showTafsir)}>
-              <IcBook />Tafsir
-            </button>
             <button className="v2-action" id={`reflect-${ayah.verseKey}`}
-              onClick={() => onReflect({ surahNum: ayah.surahNum, start: ayah.ayahNum, end: ayah.ayahNum })}>
-              <IcPen />Reflect
+              onClick={() => openReflect?.({ surahNum: ayah.surahNum, start: ayah.ayahNum, end: ayah.ayahNum })}>
+              <span className="v2-dot-wrap"><IcPen />{hasDraft && <i className="v2-dot" aria-label="Unsaved draft" />}</span>Reflect
+            </button>
+            <button className="v2-action" aria-expanded={moreOpen} aria-pressed={moreOpen} onClick={() => setShowMore((v) => !v)} aria-label="More actions">
+              <IcMore />More
             </button>
           </div>
+
+          {moreOpen && (
+            <div className="v2-actions more">
+              <EnglishSpeak
+                key={`en-${ayah.verseKey}`}
+                variant="action"
+                text={ayah.english}
+                rate={playback?.enRate ?? 1}
+                voice={playback?.enVoice ?? ""}
+                repeat={rep}
+                autoStart={autoKind === "en"}
+                register={(fn) => { enStopRef.current = fn; }}
+                onPlayStart={() => { setArNonce((n) => n + 1); setAutoKind((k) => (k === "en" ? k : null)); }}
+                onComplete={() => handleComplete("en")}
+              />
+              <button className="v2-action" aria-pressed={rep !== 1} onClick={() => {
+                const r = nextRepeat(rep);
+                setPlayback?.((p) => ({ ...p, repeat: r }));
+                showToast?.(r === 1 ? "Repeat off" : r === 0 ? "Repeats until you stop it" : `Repeats ${r} times`);
+              }}><IcRepeat />{repeatLabel(rep)}</button>
+              <button className="v2-action" disabled={!ayah.tafsir} onClick={openTafsir}>
+                <IcBook />Tafsir
+              </button>
+            </div>
+          )}
+
+          {notes.length > 0 && (
+            <div className="v2-ayah-notes">
+              <button type="button" className="v2-notes-toggle" aria-expanded={showNotes} onClick={() => setShowNotes((v) => !v)}>
+                {notes.length} reflection{notes.length > 1 ? "s" : ""} on this ayah {showNotes ? "▴" : "▾"}
+              </button>
+              {showNotes && (
+                <div className="v2-list" style={{ marginTop: 12 }}>
+                  {notes.map(({ entry, followUps }) => (
+                    <NoteCard key={entry.id} entry={entry} followUps={followUps} showRef={entry.startAyah !== entry.endAyah}
+                      onEdit={(e) => openReflect?.({ entry: e })}
+                      onFollowUp={(e) => openReflect?.({ parent: e })} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
+      )}
+
+      {showTafsir && ayah && (
+        <Sheet title="Tafsir Ibn Kathir" eyebrow={`${sData?.[1] ?? ""} ${ayah.verseKey}`} onClose={() => setShowTafsir(false)}>
+          <div className="v2-tafsir-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(ayah.tafsir) }} />
+          <p className="v2-muted" style={{ marginTop: 16 }}>Abridged English tafsir, via quran.com.</p>
+        </Sheet>
       )}
 
       </div>
