@@ -3,7 +3,7 @@
 export const pageTitleStyle = {
   fontFamily: "'Outfit',sans-serif", fontWeight: 600,
   color: "var(--on-surface)", fontSize: "var(--title-size)",
-  marginBottom: 6, marginTop: 0, letterSpacing: "-0.027em", fontWeight: 600, textWrap: "balance",
+  marginBottom: 6, marginTop: 0, letterSpacing: "-0.027em", textWrap: "balance",
 };
 
 export const pageSubtitleStyle = {

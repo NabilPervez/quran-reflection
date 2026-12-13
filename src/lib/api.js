@@ -1,4 +1,5 @@
 // ── API helpers ───────────────────────────────────────────────────────────────
+import { stripBismillah, stripTranslitBismillah, hasBasmalaHeader } from "./text";
 
 /** Fetch a range of verses by Surah (used by Reflect tab) */
 export async function fetchVerses(surahNum, startAyah, endAyah, signal, edition = "en.sahih") {
@@ -12,7 +13,7 @@ export async function fetchVerses(surahNum, startAyah, endAyah, signal, edition 
   const arAyahs = arData.data.ayahs.slice(startAyah - 1, endAyah);
   const enAyahs = enData.data.ayahs.slice(startAyah - 1, endAyah);
   return {
-    arabic: arAyahs.map((a) => ({ number: a.numberInSurah, text: a.text })),
+    arabic: arAyahs.map((a) => ({ number: a.numberInSurah, text: stripBismillah(a.text, surahNum, a.numberInSurah) })),
     english: enAyahs.map((a) => ({ number: a.numberInSurah, text: a.text })),
   };
 }
@@ -39,9 +40,10 @@ export async function fetchAyah(surahNum, ayahNum, signal, edition = "en.sahih")
     verseKey: `${surahNum}:${ayahNum}`,
     surahNum,
     ayahNum,
-    arabic: arData.data.text,
+    arabic: stripBismillah(arData.data.text, surahNum, ayahNum),
+    basmala: hasBasmalaHeader(surahNum, ayahNum),
     english: enData.data.text,
-    transliteration: translitData?.data?.text ?? null,
+    transliteration: stripTranslitBismillah(translitData?.data?.text ?? null, surahNum, ayahNum),
     tafsir: tafsirData?.tafsir?.text || "Tafsir currently unavailable for this ayah.",
   };
 }

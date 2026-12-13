@@ -4,6 +4,7 @@ import { fetchAyah } from "../lib/api";
 import { GearButton } from "./icons";
 import { SURAHS } from "../lib/data";
 import { pageContainerStyle } from "../lib/styles";
+import { journalStats } from "../lib/stats";
 
 // Home — Nabil, 2026-11-05: "continue reading" plus analytics on the journal.
 // Charts are hand-drawn SVG (no chart library), coloured from theme tokens.
@@ -24,67 +25,15 @@ const hijriToday = () => {
   } catch { return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); }
 };
 
-const toDate = (v) => { const d = new Date(typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v); return isNaN(d) ? null : d; };
-const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const isFav = (e) => (e.tags || []).includes("Favorite");
 const isReflection = (e) => e.reflection && e.reflection !== "Favorited Ayah";
-
-const card = {
-  background: "var(--surface-lowest)", border: "1px solid var(--outline-ghost)",
-  borderRadius: 16, padding: "var(--card-pad)",
-};
 const eyebrow = {
   fontFamily: "'Outfit',sans-serif", fontSize: 12, fontWeight: 500, letterSpacing: "0.08em",
   textTransform: "uppercase", color: "var(--on-surface-variant)", margin: "0 0 12px",
 };
 const h2 = { fontFamily: "'Outfit',sans-serif", fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", margin: 0, color: "var(--on-surface)" };
 const muted = { fontFamily: "'Outfit',sans-serif", fontSize: 13, color: "var(--on-surface-variant)", margin: 0 };
-
-function computeStats(entries) {
-  const now = new Date();
-  const days = new Set();
-  const dated = [];
-  for (const e of entries) { const d = toDate(e.createdAt); if (d) { days.add(dayKey(d)); dated.push({ e, d }); } }
-
-  // Streaks — a streak is still alive if the last activity was today or yesterday
-  let current = 0;
-  let cursor = startOfDay(now);
-  if (!days.has(dayKey(cursor))) cursor = new Date(cursor - DAY);
-  while (days.has(dayKey(cursor))) { current++; cursor = new Date(cursor - DAY); }
-  const sortedDays = [...days].map((k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m, d).getTime(); }).sort((a, b) => a - b);
-  let longest = 0, run = 0, prev = null;
-  for (const t of sortedDays) { run = prev !== null && Math.round((t - prev) / DAY) === 1 ? run + 1 : 1; longest = Math.max(longest, run); prev = t; }
-
-  // Last 12 weeks, oldest first
-  const weekStart = startOfDay(now); weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-  const weeks = Array.from({ length: 12 }, (_, i) => ({ start: new Date(weekStart.getTime() - (11 - i) * 7 * DAY), refl: 0, fav: 0 }));
-  for (const { e, d } of dated) {
-    const idx = 11 - Math.floor((weekStart.getTime() + 7 * DAY - 1 - d.getTime()) / (7 * DAY));
-    if (idx >= 0 && idx < 12) { if (isReflection(e)) weeks[idx].refl++; else if (isFav(e)) weeks[idx].fav++; }
-  }
-
-  // Most-visited surahs
-  const bySurah = {};
-  for (const e of entries) { const n = Number(e.surahNumber); if (n) bySurah[n] = (bySurah[n] || 0) + 1; }
-  const topSurahs = Object.entries(bySurah).sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([n, c]) => ({ n: Number(n), name: SURAHS.find((s) => s[0] === Number(n))?.[1] ?? `Surah ${n}`, c }));
-
-  // Themes (tags other than Favorite)
-  const tagCounts = {};
-  for (const e of entries) for (const t of e.tags || []) if (t !== "Favorite") tagCounts[t] = (tagCounts[t] || 0) + 1;
-  const tags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]);
-
-  const reflections = entries.filter(isReflection);
-  const latest = reflections.slice().sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0))[0];
-
-  return {
-    reflections: reflections.length,
-    favorites: entries.filter(isFav).length,
-    surahs: Object.keys(bySurah).length,
-    current, longest, weeks, topSurahs, tags, latest,
-  };
-}
+const computeStats = (entries) => journalStats(entries.filter(isReflection), entries.filter(isFav));
 
 function WeeklyChart({ weeks }) {
   const W = 320, H = 132, padL = 22, padB = 22, padT = 8;

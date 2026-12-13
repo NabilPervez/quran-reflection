@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { dbGetAll, dbAdd, dbClear, dbUpdate } from "../lib/db";
-import { secondaryBtnStyle, settingsSectionStyle, settingsTitleStyle, settingsDescStyle, pageTitleStyle, pageSubtitleStyle , pageContainerStyle } from "../lib/styles";
+import { secondaryBtnStyle, settingsSectionStyle, settingsTitleStyle, settingsDescStyle, pageContainerStyle } from "../lib/styles";
 import ConfirmModal from "./ConfirmModal";
 import { IcBack } from "./icons";
 import { REPEAT_OPTIONS, canSpeak, englishVoices, speakOnce, stopSpeaking } from "../lib/playback";
@@ -138,9 +138,7 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
         count++;
       }
       setEntryCount((c) => (c ?? 0) + count);
-      showToast(updated
-        ? `Updated ${updated}, added ${count} new`
-        : `Imported ${count} reflection${count !== 1 ? "s" : ""} ✦`);
+      showToast(`Imported ${count} reflection${count !== 1 ? "s" : ""} ✦`);
     } catch {
       showToast("Import failed — invalid CSV file.", "error");
     }
@@ -458,13 +456,13 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
       </div>
 
       {/* Danger Zone */}
-      <div style={{ ...settingsSectionStyle, background: "#fef2f2" }}>
-        <h2 style={{ ...settingsTitleStyle, color: "#b91c1c" }}>Danger Zone</h2>
+      <div style={{ ...settingsSectionStyle, background: "var(--danger-bg)" }}>
+        <h2 style={{ ...settingsTitleStyle, color: "var(--danger)" }}>Danger Zone</h2>
         <p style={settingsDescStyle}>Permanently delete all saved reflections from this device. This action cannot be undone.</p>
         <button
           id="clear-all-data"
           onClick={() => setClearConfirm1(true)}
-          style={{ ...secondaryBtnStyle, background: "#fee2e2", color: "#b91c1c" }}
+          style={{ ...secondaryBtnStyle, background: "transparent", color: "var(--danger)", boxShadow: "inset 0 0 0 1px var(--danger)" }}
         >Clear All Data</button>
       </div>
 

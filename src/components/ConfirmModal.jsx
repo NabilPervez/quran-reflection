@@ -23,7 +23,7 @@ export default function ConfirmModal({ message, onConfirm, onCancel, confirmLabe
           <button id="modal-cancel" onClick={onCancel} style={ghostBtnStyle}>Cancel</button>
           <button id="modal-confirm" onClick={onConfirm} style={{
             ...primaryBtnStyle,
-            background: danger ? "linear-gradient(135deg,#991b1b,#b91c1c)" : primaryBtnStyle.background,
+            background: danger ? "var(--danger)" : primaryBtnStyle.background,
           }}>{confirmLabel}</button>
         </div>
       </div>

@@ -6,7 +6,7 @@ import { dbAdd } from "../lib/db";
 import { SURAHS } from "../lib/data";
 import {
   labelStyle, underlineInputStyle, underlineSelectStyle,
-  verseAreaStyle, primaryBtnStyle, pageContainerStyle } from "../lib/styles";
+  verseAreaStyle, pageContainerStyle } from "../lib/styles";
 import { GearButton } from "./icons";
 import AyahAudio from "./AyahAudio";
 
@@ -233,9 +233,7 @@ export default function ReflectTab({ translation, reciter, onSaved, showToast, r
       )}
 
       {fetchError && (
-        <div style={{ ...verseAreaStyle, background: "#fef2f2" }}>
-          <p style={{ color: "#b91c1c", fontFamily: "'Outfit',sans-serif", fontSize: 13, margin: 0 }}>⚠ {fetchError}</p>
-        </div>
+        <div className="v2-error">{fetchError}</div>
       )}
 
       {verses && !loading && !fetchError && (
@@ -263,7 +261,7 @@ export default function ReflectTab({ translation, reciter, onSaved, showToast, r
 
           <div style={{ background: "var(--surface-lowest)", borderRadius: 12, padding: "18px 20px", border: "1px solid var(--outline-ghost)" }}>
             {verses.english.map((a) => (
-              <p key={a.number} style={{ fontFamily: "\'Outfit\', serif", fontSize: "var(--trans-size)", lineHeight: "var(--trans-lh)", color: "var(--verse-translation)", margin: "0 0 10px", fontWeight: 400 }}>
+              <p key={a.number} style={{ fontFamily: "'Outfit', serif", fontSize: "var(--trans-size)", lineHeight: "var(--trans-lh)", color: "var(--verse-translation)", margin: "0 0 10px", fontWeight: 400 }}>
                 <span style={{ color: "var(--ink-accent)", fontWeight: 600, fontSize: 11, marginRight: 4 }}>[{a.number}]</span>
                 {a.text}
                 {selectedSurah && (

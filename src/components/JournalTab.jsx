@@ -1,9 +1,9 @@
-import { PRESET_TAGS } from "../lib/tags";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { dbGetAll, dbDelete, dbUpdate } from "../lib/db";
 import { cardStyle, chipBtnStyle, primaryBtnStyle, ghostBtnStyle, underlineInputStyle , pageContainerStyle } from "../lib/styles";
 import PageHeader from "./PageHeader";
 import ConfirmModal from "./ConfirmModal";
+import { journalStats } from "../lib/stats";
 
 
 /** H4 — Share a reflection as formatted text using Web Share API with clipboard fallback */
@@ -46,55 +46,10 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
       const data = await dbGetAll();
       setEntries(data);
 
-      // Calculate stats
-      const total = data.length;
-      let currentStreak = 0;
-      let longestStreak = 0;
-
-      if (total > 0) {
-        // Extract unique dates as YYYY-MM-DD strings and sort descending
-        const uniqueDates = [...new Set(data.map(e => new Date(e.createdAt).toISOString().slice(0, 10)))]
-          .sort((a, b) => new Date(b) - new Date(a));
-
-        if (uniqueDates.length > 0) {
-          // Calculate longest streak
-          let currentRunningStreak = 1;
-          longestStreak = 1;
-
-          for (let i = 0; i < uniqueDates.length - 1; i++) {
-            const date1 = new Date(uniqueDates[i]);
-            const date2 = new Date(uniqueDates[i+1]);
-            const diffDays = Math.floor((date1 - date2) / (1000 * 60 * 60 * 24));
-
-            if (diffDays === 1) {
-              currentRunningStreak++;
-              longestStreak = Math.max(longestStreak, currentRunningStreak);
-            } else {
-              currentRunningStreak = 1;
-            }
-          }
-
-          // Calculate current streak
-          const today = new Date().toISOString().slice(0, 10);
-          const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-
-          if (uniqueDates[0] === today || uniqueDates[0] === yesterday) {
-            currentStreak = 1;
-            for (let i = 0; i < uniqueDates.length - 1; i++) {
-              const date1 = new Date(uniqueDates[i]);
-              const date2 = new Date(uniqueDates[i+1]);
-              const diffDays = Math.floor((date1 - date2) / (1000 * 60 * 60 * 24));
-
-              if (diffDays === 1) {
-                currentStreak++;
-              } else {
-                break;
-              }
-            }
-          }
-        }
-      }
-
+      // Shared stats (local days) so Journal and Home always agree
+      const reflections = data.filter((e) => e.reflection && e.reflection !== "Favorited Ayah");
+      const { current: currentStreak, longest: longestStreak } = journalStats(reflections);
+      const total = reflections.length;
       setStats({ total, currentStreak, longestStreak });
     }
     catch {
@@ -294,7 +249,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
                   {/* H4 — Share */}
                   <button onClick={() => shareEntry(entry, showToast)} style={chipBtnStyle} title="Share reflection">↗</button>
                   <button onClick={() => { setEditEntry(entry); setEditText(entry.reflection); }} style={chipBtnStyle}>Edit</button>
-                  <button onClick={() => setDeleteTarget(entry)} style={{ ...chipBtnStyle, color: "#b91c1c" }}>Delete</button>
+                  <button onClick={() => setDeleteTarget(entry)} style={{ ...chipBtnStyle, color: "var(--danger)" }}>Delete</button>
                 </div>
               </div>
 
@@ -332,7 +287,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
               {/* English */}
               <div style={{ marginBottom: 24 }}>
                 {entry.english.map((a) => (
-                  <p key={a.number} style={{ fontFamily: "\'Outfit\',sans-serif", fontSize: 13.5, lineHeight: 1.8, color: "var(--on-surface-variant)", margin: "0 0 8px", fontWeight: 400 }}>
+                  <p key={a.number} style={{ fontFamily: "'Outfit',sans-serif", fontSize: 13.5, lineHeight: 1.8, color: "var(--on-surface-variant)", margin: "0 0 8px", fontWeight: 400 }}>
                     <span style={{ color: "var(--ink-accent)", fontSize: 10, fontWeight: 600, marginRight: 4 }}>[{a.number}]</span>
                     {a.text}
                   </p>
@@ -341,7 +296,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
 
               {/* Reflection */}
               {displayText !== "Favorited Ayah" && (
-                <p style={{ fontFamily: "\'Outfit\',sans-serif", fontSize: 17, lineHeight: 1.9, color: "var(--on-surface)", fontStyle: "italic", margin: 0, whiteSpace: "pre-wrap", fontWeight: 400 }}>
+                <p style={{ fontFamily: "'Outfit',sans-serif", fontSize: 17, lineHeight: 1.9, color: "var(--on-surface)", fontStyle: "italic", margin: 0, whiteSpace: "pre-wrap", fontWeight: 400 }}>
                   {displayText}
                 </p>
               )}
@@ -366,7 +321,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
                     <span onClick={() => jumpToFavorite(entry)} style={{ display: "inline-block", background: "var(--primary-light)", color: "var(--ink-accent)", fontFamily: "'Outfit',sans-serif", fontSize: 14, fontWeight: 700, padding: "6px 14px", borderRadius: 20, letterSpacing: "0.04em", cursor: "pointer", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(26,77,46,0.18)"} onMouseLeave={(e) => e.currentTarget.style.background = "var(--primary-light)"}>
                         Surah {entry.surahNumber} : {entry.startAyah}
                     </span>
-                    <button onClick={() => setDeleteTarget(entry)} style={{ background: "transparent", border: "none", color: "#b91c1c", fontSize: 16, cursor: "pointer", opacity: 0.6 }} onMouseEnter={(e) => e.currentTarget.style.opacity = 1} onMouseLeave={(e) => e.currentTarget.style.opacity = 0.6}>×</button>
+                    <button onClick={() => setDeleteTarget(entry)} style={{ background: "transparent", border: "none", color: "var(--danger)", fontSize: 16, cursor: "pointer", opacity: 0.6 }} onMouseEnter={(e) => e.currentTarget.style.opacity = 1} onMouseLeave={(e) => e.currentTarget.style.opacity = 0.6}>×</button>
                    </div>
                 </div>
               ))}

@@ -1,17 +1,17 @@
-import { PRESET_TAGS } from "../lib/tags";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { fetchAyah } from "../lib/api";
 import { dbGetAll, dbAdd, dbDelete, dbUpdate } from "../lib/db";
 import { SURAHS } from "../lib/data";
-import { cardStyle, verseAreaStyle, secondaryBtnStyle, primaryBtnStyle, pageContainerStyle } from "../lib/styles";
-import PageHeader from "./PageHeader";
+import { pageContainerStyle } from "../lib/styles";
 import AyahAudio from "./AyahAudio";
 import TableOfContents from "./TableOfContents";
-import LayerMenu from "./LayerMenu";
 import EnglishSpeak from "./EnglishSpeak";
 import { repeatLabel, nextRepeat, stopSpeaking } from "../lib/playback";
 import { IcRepeat, IcHeart, IcBook, IcPen, IcMinus, IcPlus, GearButton } from "./icons";
 import { clampFontScale, FONT_SCALE_STEP } from "../lib/fonts";
+import { sanitizeHtml } from "../lib/sanitize";
+import { useBackClose } from "../lib/useBackClose";
+import { BASMALA } from "../lib/text";
 
 // ── Pre-compute cumulative ayah ordinals for the progress bar ─────────────────
 // AYAH_ORDINALS[surahNum] = ordinal (1-based) of the first ayah in that surah
@@ -56,7 +56,6 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
   const [showTafsir, setShowTafsir] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState("");
-  const [bookmarked, setBookmarked] = useState(false);
   const [showContents, setShowContents] = useState(false);
 
   // H4 — Independent verse layer toggles: each can be on/off independently
@@ -132,11 +131,6 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
   const topRef = useRef(null);
   const touchStartRef = useRef(null); // L5 swipe
 
-  const savedBookmark = useMemo(
-    () => localStorage.getItem(BOOKMARK_KEY) || null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentPos]
-  );
 
   // Fetch ayah whenever currentPos changes
   useEffect(() => {
@@ -156,12 +150,11 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
       });
 
     return () => controller.abort();
-  }, [currentPos]);
+  }, [currentPos, translation]);
 
   // Auto-bookmark when ayah changes
   useEffect(() => {
     localStorage.setItem(BOOKMARK_KEY, `${currentPos.surah}:${currentPos.ayah}`);
-    setBookmarked(true);
   }, [currentPos]);
 
   const goToAyah = useCallback((surah, ayah) => {
@@ -211,55 +204,29 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [nextAyah, prevAyah]);
-
-  // L5 — Swipe navigation
-  useEffect(() => {
-    const onTouchStart = (e) => {
-      touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    };
-    const onTouchEnd = (e) => {
-      if (!touchStartRef.current) return;
-      const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
-      const dy = Math.abs(e.changedTouches[0].clientY - touchStartRef.current.y);
-      touchStartRef.current = null;
-      if (Math.abs(dx) < 60 || dy > 40) return; // not a clean horizontal swipe
-      if (dx < 0) manualNext(); else manualPrev();
-    };
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    return () => {
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchend", onTouchEnd);
-    };
   }, [manualNext, manualPrev]);
 
-  const toggleBookmark = () => {
-    const currentStr = `${currentPos.surah}:${currentPos.ayah}`;
-    if (localStorage.getItem(BOOKMARK_KEY) === currentStr) {
-      localStorage.removeItem(BOOKMARK_KEY);
-      setBookmarked(false);
-    } else {
-      localStorage.setItem(BOOKMARK_KEY, currentStr);
-      setBookmarked(true);
-    }
+  // L5 — Swipe navigation, on the verse area only, never while selecting text
+  const onTouchStart = (e) => {
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
-
-  const chipBtn = (active) => ({
-    display: "inline-flex", alignItems: "center", gap: 5,
-    padding: "7px 16px", borderRadius: 40,
-    border: "1px solid var(--outline-ghost)",
-    background: active ? "var(--primary-light)" : "transparent",
-    color: "var(--ink-accent)",
-    fontFamily: "'Outfit',sans-serif", fontSize: 12, fontWeight: 600,
-    cursor: "pointer", transition: "all 0.3s ease",
-  });
+  const onTouchEnd = (e) => {
+    if (!touchStartRef.current) return;
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = Math.abs(e.changedTouches[0].clientY - touchStartRef.current.y);
+    touchStartRef.current = null;
+    if (window.getSelection?.()?.toString()) return;
+    if (Math.abs(dx) < 60 || dy > 40) return; // not a clean horizontal swipe
+    if (dx < 0) manualNext(); else manualPrev();
+  };
 
   // H3 — Reading progress percentage
   const readingProgress = useMemo(() => {
     const ordinal = (AYAH_ORDINALS[currentPos.surah] ?? 1) + currentPos.ayah - 1;
     return Math.min(100, (ordinal / TOTAL_AYAHS) * 100);
   }, [currentPos]);
+
+  useBackClose(showContents, () => setShowContents(false), { escape: false });
 
   if (showContents) {
     return (
@@ -315,6 +282,7 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
         ))}
       </div>
 
+      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {loading && (
         <div className="v2-focus" aria-busy="true">
           <div style={{ ...skeletonLine(30), margin: "0 auto 28px" }} />
@@ -335,14 +303,15 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
 
       {!loading && !fetchError && ayah && (
         <div key={contentKey} className="v2-focus">
-          {showArabic && <p className="v2-ar">{ayah.arabic}</p>}
+          {ayah.basmala && showArabic && <p className="v2-basmala" lang="ar">{BASMALA}</p>}
+          {showArabic && <p className="v2-ar" lang="ar">{ayah.arabic}</p>}
           {showTranslit && ayah.transliteration && <p className="v2-tr">{ayah.transliteration}</p>}
           {showEnglish && <p className="v2-en">{ayah.english}</p>}
 
           {showTafsir && (
             <div className="v2-tafsir">
               <h4>Tafsir Ibn Kathir</h4>
-              <div dangerouslySetInnerHTML={{ __html: ayah.tafsir }} />
+              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(ayah.tafsir) }} />
             </div>
           )}
 
@@ -390,6 +359,8 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
           </div>
         </div>
       )}
+
+      </div>
 
       {!fetchError && (
         <div className="v2-pager">
