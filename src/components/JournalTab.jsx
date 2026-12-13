@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { dbGetAll, dbDelete, dbUpdate } from "../lib/db";
+import { dbGetAll, dbDelete, dbUpdate, favGetAll, favDelete } from "../lib/db";
 import { cardStyle, chipBtnStyle, primaryBtnStyle, ghostBtnStyle, underlineInputStyle , pageContainerStyle } from "../lib/styles";
 import PageHeader from "./PageHeader";
 import ConfirmModal from "./ConfirmModal";
@@ -30,6 +30,7 @@ async function shareEntry(entry, showToast) {
 
 export default function JournalTab({ refreshKey, showToast, onSettings, setTab }) {
   const [entries, setEntries] = useState([]);
+  const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ total: 0, currentStreak: 0, longestStreak: 0 });
   const [editEntry, setEditEntry] = useState(null);
@@ -43,11 +44,12 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await dbGetAll();
+      const [data, favs] = await Promise.all([dbGetAll(), favGetAll()]);
+      setFavorites(favs.map((f) => ({ ...f, id: f.verseKey, isFav: true, startAyah: f.ayah })));
       setEntries(data);
 
       // Shared stats (local days) so Journal and Home always agree
-      const reflections = data.filter((e) => e.reflection && e.reflection !== "Favorited Ayah");
+      const reflections = data;
       const { current: currentStreak, longest: longestStreak } = journalStats(reflections);
       const total = reflections.length;
       setStats({ total, currentStreak, longestStreak });
@@ -69,7 +71,8 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
   }, [editText]);
 
   const handleDelete = async () => {
-    await dbDelete(deleteTarget.id);
+    if (deleteTarget.isFav) await favDelete(deleteTarget.verseKey);
+    else await dbDelete(deleteTarget.id);
     setDeleteTarget(null);
     load();
     showToast("Reflection deleted");
@@ -93,7 +96,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
   const allTags = [...new Set(entries.flatMap((e) => e.tags ?? []))].filter(t => Boolean(t) && t !== "Favorite");
 
   // Combined filter: text search + tag filter
-  const regularEntries = entries.filter((e) => !(e.tags ?? []).includes("Favorite")).filter((e) => {
+  const regularEntries = entries.filter((e) => {
     const matchesSearch = !search.trim() || (() => {
       const q = search.toLowerCase();
       return (
@@ -107,7 +110,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
     return matchesSearch && matchesTag;
   });
 
-  const favoriteEntries = entries.filter((e) => (e.tags ?? []).includes("Favorite")).filter((e) => {
+  const favoriteEntries = favorites.filter((e) => {
     const matchesSearch = !search.trim() || (() => {
       const q = search.toLowerCase();
       return (
@@ -205,7 +208,7 @@ export default function JournalTab({ refreshKey, showToast, onSettings, setTab }
         </div>
       )}
 
-      {entries.length === 0 ? (
+      {entries.length === 0 && favorites.length === 0 ? (
         <div style={{ padding: "80px 0", textAlign: "center" }}>
           <div style={{ fontSize: 48, marginBottom: 20, opacity: 0.25 }}>✦</div>
           <h2 style={{ fontFamily: "'Outfit',sans-serif", fontWeight: 600, color: "var(--on-surface)", marginBottom: 10, fontSize: 20 }}>

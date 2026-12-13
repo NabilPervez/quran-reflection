@@ -1,40 +1,13 @@
 import { useState, useEffect } from "react";
-import { dbGetAll, dbAdd, dbClear, dbUpdate } from "../lib/db";
+import { dbGetAll, dbClear, dbExportAll, applyImport } from "../lib/db";
+import { buildExport, parseImport, planImport, toCSV } from "../lib/importExport";
+import { dayKey } from "../lib/stats";
 import { secondaryBtnStyle, settingsSectionStyle, settingsTitleStyle, settingsDescStyle, pageContainerStyle } from "../lib/styles";
 import ConfirmModal from "./ConfirmModal";
 import { IcBack } from "./icons";
 import { REPEAT_OPTIONS, canSpeak, englishVoices, speakOnce, stopSpeaking } from "../lib/playback";
 import { RECITERS } from "../lib/api";
 import { FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, clampFontScale } from "../lib/fonts";
-
-// Older exports stored numbers as strings, verse arrays as Python-style
-// strings and tags as "[]" text. Normalise all of it on import.
-function parseLoose(v, fallback) {
-  if (Array.isArray(v)) return v;
-  if (typeof v !== "string" || !v.trim()) return fallback;
-  try { return JSON.parse(v); } catch { /* not JSON */ }
-  try {
-    return JSON.parse(v.replace(/'/g, '"').replace(/\bNone\b/g, "null").replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false"));
-  } catch { /* still not parseable */ }
-  // Last resort: pull text values out of [{'number': n, 'text': '...'}]
-  const out = [...v.matchAll(/'number':\s*(\d+),\s*'text':\s*(['"])([\s\S]*?)\2\s*}/g)].map((m) => ({ number: Number(m[1]), text: m[3] }));
-  return out.length ? out : fallback;
-}
-function normalizeRecord(r) {
-  if (!r || !r.reflection || !r.surahName) return null;
-  const { id: _id, ...rest } = r;
-  const tags = parseLoose(r.tags, []);
-  return {
-    ...rest,
-    surahNumber: Number(r.surahNumber),
-    startAyah: Number(r.startAyah),
-    endAyah: Number(r.endAyah ?? r.startAyah),
-    arabic: parseLoose(r.arabic, []),
-    english: parseLoose(r.english, []),
-    tags: Array.isArray(tags) ? tags.filter(Boolean) : [],
-    createdAt: r.createdAt ?? new Date().toISOString(),
-  };
-}
 
 export default function SettingsTab({ onOpenPage, translation, setTranslation, reciter, setReciter, fontScales, setFontScales, showToast, theme, setTheme, colorScheme, setColorScheme, playback, setPlayback, onBack }) {
   const [voices, setVoices] = useState([]);
@@ -55,92 +28,41 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
     dbGetAll().then((d) => setEntryCount(d.length)).catch(() => setEntryCount(0));
   }, []);
 
-  const exportJSON = async () => {
-    const data = await dbGetAll();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const download = (blob, name) => {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `quran-reflections-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    showToast("Exported as JSON ✦");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const stamp = () => dayKey();
+
+  const exportJSON = async () => {
+    const data = await dbExportAll();
+    download(new Blob([JSON.stringify(buildExport(data), null, 2)], { type: "application/json" }), `quran-reflections-${stamp()}.json`);
+    showToast("Exported reflections, favorites and reading history");
   };
 
   const exportCSV = async () => {
     const data = await dbGetAll();
-    const headers = ["id", "createdAt", "surahName", "surahNumber", "startAyah", "endAyah", "reflection"];
-    const rows = data.map((r) =>
-      headers.map((h) => JSON.stringify(h === "reflection" ? r[h] : r[h] ?? "")).join(",")
-    );
-    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `quran-reflections-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    showToast("Exported as CSV ✦");
+    download(new Blob([toCSV(data)], { type: "text/csv;charset=utf-8" }), `quran-reflections-${stamp()}.csv`);
+    showToast("Exported reflections as CSV");
   };
 
-  const importJSON = async (file) => {
+  const importFile = async (file, kind) => {
     try {
-      const text = await file.text();
-      const records = JSON.parse(text);
-      if (!Array.isArray(records)) throw new Error("Invalid format");
-      // Re-importing an export updates matching entries (e.g. new categories)
-      // instead of adding duplicates.
-      const existing = await dbGetAll();
-      const keyOf = (e) => `${e.createdAt}|${Number(e.surahNumber)}|${Number(e.startAyah)}|${Number(e.endAyah)}`;
-      const byKey = new Map(existing.map((e) => [keyOf(e), e]));
-      let count = 0, updated = 0;
-      for (const r of records) {
-        const clean = normalizeRecord(r);
-        if (!clean) continue;
-        const match = byKey.get(keyOf(clean));
-        if (match) {
-          const tags = [...new Set([...(match.tags || []), ...(clean.tags || [])])];
-          if (tags.length !== (match.tags || []).length) { await dbUpdate({ ...match, tags }); updated++; }
-          continue;
-        }
-        await dbAdd(clean);
-        count++;
-      }
-      setEntryCount((c) => (c ?? 0) + count);
-      showToast(updated
-        ? `Updated ${updated}, added ${count} new`
-        : `Imported ${count} reflection${count !== 1 ? "s" : ""} ✦`);
+      const incoming = parseImport(await file.text(), kind);
+      const existing = await dbExportAll();
+      const result = await applyImport(planImport(existing, incoming));
+      setEntryCount((await dbGetAll()).length);
+      const parts = [];
+      if (result.added) parts.push(`${result.added} new`);
+      if (result.updated) parts.push(`${result.updated} updated`);
+      if (result.favorites) parts.push(`${result.favorites} favorites`);
+      if (result.days) parts.push(`${result.days} reading days`);
+      showToast(parts.length ? `Imported ${parts.join(", ")}` : "Nothing new to import");
     } catch {
-      showToast("Import failed — invalid JSON file.", "error");
-    }
-  };
-
-  const importCSV = async (file) => {
-    try {
-      const text = await file.text();
-      const [headerLine, ...rows] = text.trim().split("\n");
-      const headers = headerLine.split(",");
-      let count = 0;
-      for (const row of rows) {
-        const vals = [];
-        let cur = "", inQ = false;
-        for (const ch of row) {
-          if (ch === '"') { inQ = !inQ; }
-          else if (ch === ',' && !inQ) { vals.push(cur); cur = ""; }
-          else { cur += ch; }
-        }
-        vals.push(cur);
-        const obj = {};
-        headers.forEach((h, i) => { obj[h.trim()] = (vals[i] ?? "").replace(/^"|"$/g, ""); });
-        if (!obj.reflection || !obj.surahName) continue;
-        await dbAdd({
-          createdAt: obj.createdAt || new Date().toISOString(),
-          surahName: obj.surahName, surahNumber: Number(obj.surahNumber),
-          startAyah: Number(obj.startAyah), endAyah: Number(obj.endAyah),
-          reflection: obj.reflection, arabic: [], english: [],
-        });
-        count++;
-      }
-      setEntryCount((c) => (c ?? 0) + count);
-      showToast(`Imported ${count} reflection${count !== 1 ? "s" : ""} ✦`);
-    } catch {
-      showToast("Import failed — invalid CSV file.", "error");
+      showToast(`Import failed — that ${kind.toUpperCase()} file couldn't be read.`, "error");
     }
   };
 
@@ -148,8 +70,9 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
-    if (file.name.endsWith(".json")) importJSON(file);
-    else if (file.name.endsWith(".csv")) importCSV(file);
+    const name = file.name.toLowerCase();
+    if (name.endsWith(".json")) importFile(file, "json");
+    else if (name.endsWith(".csv")) importFile(file, "csv");
     else showToast("Please select a .json or .csv file.", "error");
   };
 
@@ -420,7 +343,7 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
       <div style={settingsSectionStyle}>
         <h2 style={settingsTitleStyle}>Export Data</h2>
         <p style={settingsDescStyle}>
-          Download all {entryCount !== null ? entryCount : "your"} reflection{entryCount !== 1 ? "s" : ""} before clearing browser data or switching devices.
+          Download all {entryCount !== null ? entryCount : "your"} reflection{entryCount !== 1 ? "s" : ""} before clearing browser data or switching devices. JSON includes favorites and reading history; CSV is reflections only.
         </p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button id="export-json" onClick={exportJSON} style={secondaryBtnStyle}>Export as JSON</button>
@@ -432,7 +355,7 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, r
       <div style={settingsSectionStyle}>
         <h2 style={settingsTitleStyle}>Import Data</h2>
         <p style={settingsDescStyle}>
-          Restore reflections from a previously exported JSON or CSV file. Imported entries are merged with existing ones — no data is overwritten.
+          Restore from a JSON or CSV export, old or new. Entries are merged: nothing is deleted, and when the same note exists in both, the more recently edited copy is kept.
         </p>
         <label id="import-file-label" htmlFor="import-file-input" style={{ ...secondaryBtnStyle, display: "inline-block", cursor: "pointer" }}>
           Import JSON or CSV

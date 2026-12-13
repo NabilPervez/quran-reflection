@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { dbGetAll } from "../lib/db";
+import { dbGetAll, favGetAll } from "../lib/db";
 import { fetchAyah } from "../lib/api";
 import { GearButton } from "./icons";
 import { SURAHS } from "../lib/data";
@@ -25,15 +25,13 @@ const hijriToday = () => {
   } catch { return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); }
 };
 
-const isFav = (e) => (e.tags || []).includes("Favorite");
-const isReflection = (e) => e.reflection && e.reflection !== "Favorited Ayah";
 const eyebrow = {
   fontFamily: "'Outfit',sans-serif", fontSize: 12, fontWeight: 500, letterSpacing: "0.08em",
   textTransform: "uppercase", color: "var(--on-surface-variant)", margin: "0 0 12px",
 };
 const h2 = { fontFamily: "'Outfit',sans-serif", fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", margin: 0, color: "var(--on-surface)" };
 const muted = { fontFamily: "'Outfit',sans-serif", fontSize: 13, color: "var(--on-surface-variant)", margin: 0 };
-const computeStats = (entries) => journalStats(entries.filter(isReflection), entries.filter(isFav));
+const computeStats = ({ reflections, favorites }) => journalStats(reflections, favorites);
 
 function WeeklyChart({ weeks }) {
   const W = 320, H = 132, padL = 22, padB = 22, padT = 8;
@@ -76,7 +74,11 @@ export default function HomeTab({ setTab, onSettings, translation, onReflect }) 
     return () => c.abort();
   }, [translation]);
   const [entries, setEntries] = useState(null);
-  useEffect(() => { dbGetAll().then(setEntries).catch(() => setEntries([])); }, []);
+  useEffect(() => {
+    Promise.all([dbGetAll(), favGetAll()])
+      .then(([reflections, favorites]) => setEntries({ reflections, favorites }))
+      .catch(() => setEntries({ reflections: [], favorites: [] }));
+  }, []);
   const stats = useMemo(() => (entries ? computeStats(entries) : null), [entries]);
 
   const bookmark = (() => { try { return localStorage.getItem("qr_bookmark_ayah"); } catch { return null; } })();
@@ -215,7 +217,7 @@ export default function HomeTab({ setTab, onSettings, translation, onReflect }) 
           </section>
         )}
 
-        {entries && entries.length === 0 && (
+        {entries && entries.reflections.length === 0 && entries.favorites.length === 0 && (
           <section className="v2-panel" style={{ textAlign: "center" }}>
             <h2 style={{ ...h2, fontSize: 18 }}>Your numbers start here.</h2>
             <p style={{ ...muted, marginTop: 8 }}>Favorite or reflect on an ayah in Read, and your streak and charts will appear.</p>

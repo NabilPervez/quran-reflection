@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { fetchAyah } from "../lib/api";
-import { dbGetAll, dbAdd, dbDelete, dbUpdate } from "../lib/db";
+import { favGetAll, favPut, favDelete } from "../lib/db";
 import { SURAHS } from "../lib/data";
 import { pageContainerStyle } from "../lib/styles";
 import AyahAudio from "./AyahAudio";
@@ -69,59 +69,28 @@ export default function ReadTab({ translation, reciter, onReflect, showToast, on
     () => localStorage.getItem("qr_show_english") === "1"
   );
 
-  const [favorites, setFavorites] = useState({}); // map of verseKey -> entryId
+  const [favorites, setFavorites] = useState({}); // verseKey -> true
 
-  // Load favorites
+  // Favorites live in their own store (DB v2)
   useEffect(() => {
-    dbGetAll().then(entries => {
-      const favs = {};
-      entries.forEach(e => {
-        if (e.tags && e.tags.includes("Favorite")) {
-          favs[`${e.surahNumber}:${e.startAyah}`] = e.id;
-        }
-      });
-      setFavorites(favs);
-    });
-  }, [currentPos]);
+    favGetAll().then((rows) => setFavorites(Object.fromEntries(rows.map((f) => [f.verseKey, true])))).catch(() => {});
+  }, []);
 
   const handleFavorite = async (ayahObj) => {
-    const surahName = SURAHS.find((s) => s[0] === ayahObj.surahNum)?.[1] ?? "";
-    const ayahKey = `${ayahObj.surahNum}:${ayahObj.ayahNum}`;
-    
-    if (favorites[ayahKey]) {
-      // Un-favorite
-      const entryId = favorites[ayahKey];
-      const entries = await dbGetAll();
-      const entry = entries.find(e => e.id === entryId);
-      if (entry) {
-        const newTags = (entry.tags || []).filter(t => t !== "Favorite");
-        if (newTags.length === 0 && entry.reflection === "Favorited Ayah") {
-          await dbDelete(entryId);
-        } else {
-          await dbUpdate({ ...entry, tags: newTags });
-        }
-      }
-      setFavorites(prev => { const n = {...prev}; delete n[ayahKey]; return n; });
-      if (showToast) showToast("Removed from favorites");
+    const key = `${ayahObj.surahNum}:${ayahObj.ayahNum}`;
+    if (favorites[key]) {
+      await favDelete(key);
+      setFavorites((prev) => { const n = { ...prev }; delete n[key]; return n; });
+      showToast?.("Removed from favorites");
     } else {
-      // Favorite
-      const record = {
-        surahNumber: ayahObj.surahNum,
-        surahName: surahName,
-        startAyah: ayahObj.ayahNum,
-        endAyah: ayahObj.ayahNum,
-        arabic: [{ number: ayahObj.ayahNum, text: ayahObj.arabic }],
-        english: [{ number: ayahObj.ayahNum, text: ayahObj.english }],
-        reflection: "Favorited Ayah",
-        tags: ["Favorite"],
-        createdAt: Date.now()
-      };
-      const newId = await dbAdd(record);
-      setFavorites(prev => ({ ...prev, [ayahKey]: newId }));
-      if (showToast) showToast("Added to favorites ♥");
+      await favPut({
+        verseKey: key, surahNumber: ayahObj.surahNum, surahName: SURAHS.find((s) => s[0] === ayahObj.surahNum)?.[1] ?? "",
+        ayah: ayahObj.ayahNum, arabic: ayahObj.arabic, english: ayahObj.english,
+      });
+      setFavorites((prev) => ({ ...prev, [key]: true }));
+      showToast?.("Added to favorites");
     }
   };
-
 
   // H4 — Persist each toggle independently
   useEffect(() => { localStorage.setItem("qr_show_arabic",  showArabic  ? "1" : "0"); }, [showArabic]);

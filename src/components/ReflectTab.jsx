@@ -89,7 +89,6 @@ export default function ReflectTab({ translation, reciter, onSaved, showToast, r
     setSaving(true);
     try {
       await dbAdd({
-        createdAt: new Date().toISOString(),
         surahNumber: selectedSurah[0], surahName: selectedSurah[1],
         startAyah: Number(startAyah), endAyah: Number(endAyah),
         arabic: verses.arabic, english: verses.english,
