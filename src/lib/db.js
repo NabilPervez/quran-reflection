@@ -32,9 +32,12 @@ export function openDB() {
         tx.objectStore(R).openCursor().onsuccess = (ev) => {
           const cursor = ev.target.result;
           if (!cursor) return;
-          const { reflection, favorite } = migrateRecord(cursor.value);
-          if (favorite) favs.put(favorite);
-          if (reflection) cursor.update(reflection); else cursor.delete();
+          // Never let one odd row abort the upgrade: leave it as it was
+          try {
+            const { reflection, favorite } = migrateRecord(cursor.value);
+            if (favorite) favs.put(favorite);
+            if (reflection) cursor.update(reflection); else if (favorite) cursor.delete();
+          } catch { /* keep the original row */ }
           cursor.continue();
         };
       }
