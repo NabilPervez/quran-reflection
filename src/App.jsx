@@ -12,6 +12,7 @@ import { FONT_LAYERS, loadFontScales } from "./lib/fonts";
 import { PrivacyPage, DataPage } from "./components/LegalPages";
 import { useBackClose } from "./lib/useBackClose";
 import ReflectSheet from "./components/ReflectSheet";
+import Onboarding from "./components/Onboarding";
 
 // Standalone pages with real URLs, so the Play listing can link to them and
 // Android's back button walks the history as expected.
@@ -58,7 +59,21 @@ export default function App() {
   const [dataVersion, setDataVersion] = useState(0);
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const [reflectSpec, setReflectSpec] = useState(null); // open Reflect sheet
-  const [firstVisit, setFirstVisit] = useState(false);
+  // New readers get three onboarding steps; people who used v1 skip them
+  const [onboarding, setOnboarding] = useState(() => {
+    try {
+      if (localStorage.getItem("qr_onboarded")) return false;
+      if (localStorage.getItem("qr_seen")) { localStorage.setItem("qr_onboarded", "1"); return false; }
+      return !pageFromLocation();
+    } catch { return false; }
+  });
+  const finishOnboarding = () => {
+    try { localStorage.setItem("qr_onboarded", "1"); localStorage.setItem("qr_seen", "1"); } catch { /* blocked */ }
+    setOnboarding(false);
+    setScreen(null);
+    setTabState("read");
+    setReadNonce((n) => n + 1);
+  };
   const [theme, setTheme]           = useState(() => localStorage.getItem("qr_theme") || "system");
   const [colorScheme, setColorScheme] = useState(() => localStorage.getItem("qr_color_scheme") || "default");
   const [translation, setTranslation] = useState(() => localStorage.getItem("qr_translation") || "en.sahih");
@@ -86,6 +101,8 @@ export default function App() {
   };
 
   const [readNonce, setReadNonce] = useState(0);
+  useEffect(() => { if (translation2 && translation2 === translation) setTranslation2(""); }, [translation, translation2]);
+
   // Reflect opens as a sheet over whatever you're reading
   const openReflect = useCallback((spec) => setReflectSpec(spec), []);
   const openNewReflection = () => setScreen("reflect");
@@ -99,17 +116,6 @@ export default function App() {
   // Every screen opens at the top (D10)
   useEffect(() => { try { window.history.scrollRestoration = "manual"; } catch { /* old browsers */ } }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, screen]);
-
-  useEffect(() => {
-    const seen = localStorage.getItem("qr_seen");
-    if (!seen) { setFirstVisit(true); localStorage.setItem("qr_seen", "1"); }
-  }, []);
-
-  useEffect(() => {
-    if (!firstVisit) return undefined;
-    const t = setTimeout(() => setFirstVisit(false), 4500);
-    return () => clearTimeout(t);
-  }, [firstVisit]);
 
   useEffect(() => {
     const onPop = () => setPage(pageFromLocation());
@@ -213,7 +219,7 @@ export default function App() {
             {view === "reflect"  && <ReflectTab translation={translation} onSaved={() => { bumpData(); closeScreen(); }} onBack={closeScreen} showToast={showToast} />}
             {view === "insights" && <InsightsTab onBack={closeScreen} openInRead={openInRead} dataVersion={dataVersion} />}
             {view === "journal"  && <JournalTab dataVersion={dataVersion} showToast={showToast} onSettings={openSettings} onNew={openNewReflection} openReflect={openReflect} openInRead={openInRead} />}
-            {view === "settings" && <SettingsTab onOpenPage={openPage} translation={translation} setTranslation={setTranslation} translation2={translation2} setTranslation2={setTranslation2} reciter={reciter} setReciter={setReciter} onDataChanged={bumpData} fontScales={fontScales} setFontScales={setFontScales} showToast={showToast} theme={theme} setTheme={setTheme} colorScheme={colorScheme} setColorScheme={setColorScheme} playback={playback} setPlayback={setPlayback} onBack={closeScreen} />}
+            {view === "settings" && <SettingsTab onOpenPage={openPage} translation={translation} setTranslation={setTranslation} translation2={translation2} setTranslation2={setTranslation2} reciter={reciter} setReciter={setReciter} onDataChanged={bumpData} onShowWelcome={() => setOnboarding(true)} fontScales={fontScales} setFontScales={setFontScales} showToast={showToast} theme={theme} setTheme={setTheme} colorScheme={colorScheme} setColorScheme={setColorScheme} playback={playback} setPlayback={setPlayback} onBack={closeScreen} />}
           </ErrorBoundary>
         </div>
         <BottomNav tab={tab} setTab={switchTab} />
@@ -232,10 +238,8 @@ export default function App() {
         </div>
       )}
 
-      {firstVisit && (
-        <div className="v2-banner pill" role="status">
-          Welcome. Your reflections are saved only on this device.
-        </div>
+      {onboarding && !page && (
+        <Onboarding translation={translation} setTranslation={setTranslation} reciter={reciter} setReciter={setReciter} onDone={finishOnboarding} />
       )}
 
       {reflectSpec && (

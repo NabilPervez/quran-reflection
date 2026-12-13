@@ -256,3 +256,13 @@
 .v2-surah-map .cell.l2 { background: color-mix(in srgb, var(--primary-container) 45%, var(--surface-lowest)); box-shadow: none; color: var(--on-surface); }
 .v2-surah-map .cell.l3 { background: color-mix(in srgb, var(--primary-container) 70%, var(--surface-lowest)); box-shadow: none; color: var(--on-primary); }
 .v2-surah-map .cell.l4 { background: var(--primary-container); box-shadow: none; color: var(--on-primary); }
+
+/* U9 onboarding */
+.v2-onboarding { position: fixed; inset: 0; z-index: 400; background: var(--surface-low); display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) var(--pad-x) max(24px, env(safe-area-inset-bottom)); overflow-y: auto; animation: fadeIn .3s ease; }
+.v2-ob-card { width: 100%; max-width: 520px; display: grid; gap: 4px; }
+.v2-ob-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; min-height: 40px; }
+.v2-ob-dots { display: flex; gap: 6px; }
+.v2-ob-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--outline-ghost); transition: width .3s; }
+.v2-ob-dots i.on { width: 24px; border-radius: 4px; background: var(--primary-container); }
+.v2-ob-list { display: grid; gap: 12px; padding-left: 20px; font: 400 16px/1.6 'Outfit', sans-serif; color: var(--on-surface); }
+.v2-ob-actions { display: flex; justify-content: space-between; margin-top: 32px; }

@@ -8,7 +8,7 @@ import {
 // linked from the Play Store listing, so they must read well both inside the
 // app and when someone lands on the URL directly.
 
-const EFFECTIVE = "21 September 2026";
+const EFFECTIVE = "13 December 2026";
 const CONTACT = "nabilpervezconsulting@gmail.com";
 
 const bodyStyle = { ...settingsDescStyle, marginBottom: 12 };
@@ -73,7 +73,7 @@ export function PrivacyPage({ onBack, onOpenData }) {
       <Section title="In short">
         <p style={bodyStyle}>
           Quran Reflections has no accounts and collects no personal information. There is no
-          analytics, advertising or tracking. Your reflections, favourites and settings are stored
+          analytics, advertising or tracking. Your reflections, favourites, reading history and settings are stored
           on your device and are never sent to us — we have no server that could receive them.
         </p>
         <p style={{ ...bodyStyle, marginBottom: 0 }}>
@@ -84,7 +84,8 @@ export function PrivacyPage({ onBack, onOpenData }) {
 
       <Section title="What stays on your device">
         <ul style={listStyle}>
-          <li><strong>Reflections and favourites</strong> — the verses you save, what you write and the tags you add, kept in your browser’s IndexedDB storage.</li>
+          <li><strong>Reflections and favourites</strong> — the verses you save, what you write, its type and the tags you add, plus unsaved drafts, kept in your browser’s IndexedDB storage.</li>
+          <li><strong>Reading history</strong> — which ayahs you read on which day, for how long, and whether you listened or opened the tafsir. It powers your progress, streaks and Insights, is kept in IndexedDB, and is never sent anywhere.</li>
           <li><strong>Preferences</strong> — theme, colour scheme, translation, reciter, reading sizes, which verse layers are shown, and your reading position, kept in local storage.</li>
           <li><strong>Cached content</strong> — verses, tafsir, fonts and recitation you have already loaded, so the app is faster and partly works offline.</li>
         </ul>
@@ -147,8 +148,8 @@ export function PrivacyPage({ onBack, onOpenData }) {
 
       <Section title="Deleting your data">
         <p style={bodyStyle}>
-          <strong>Settings → Clear All Data</strong> permanently erases your reflections and
-          favourites. To remove everything, including preferences and cached content, uninstall the
+          <strong>Settings → Clear All Data</strong> permanently erases your reflections,
+          favourites, drafts and reading history. To remove everything, including preferences and cached content, uninstall the
           Android app, or clear storage for Quran Reflections in your phone’s app settings, or clear this
           site’s data in your browser.
         </p>
@@ -176,9 +177,10 @@ export function PrivacyPage({ onBack, onOpenData }) {
 }
 
 const DATA_ROWS = [
-  ["Reflections, tags and favourites", "IndexedDB on this device", "Never", "Settings → Clear All Data"],
+  ["Reflections, tags, drafts and favourites", "IndexedDB on this device", "Never", "Settings → Clear All Data"],
+  ["Reading history (ayahs read per day, time, listened, tafsir opened)", "IndexedDB on this device", "Never", "Settings → Clear All Data"],
   ["Theme, colour scheme, translation, reciter, reading sizes, verse layers", "Local storage on this device", "Never", "Clear the app’s storage"],
-  ["Reading position (bookmark)", "Local storage on this device", "Never", "Bookmark icon, or clear the app’s storage"],
+  ["Reading position, daily goal, recent tags", "Local storage on this device", "Never", "Clear the app’s storage"],
   ["Loaded verses, tafsir, fonts, audio", "Browser cache on this device", "Never", "Clear the app’s storage"],
 ];
 
@@ -216,15 +218,15 @@ export function DataPage({ onBack, onOpenPrivacy, onOpenSettings }) {
       <Section title="Back up or move your reflections">
         <p style={bodyStyle}>
           Because nothing is stored online, a new phone or a cleared browser starts empty. To keep
-          your journal, use <strong>Settings → Export Data</strong> to save a JSON file (restorable)
-          or CSV (for spreadsheets), then <strong>Settings → Import Data</strong> on the new device.
+          your journal, use <strong>Settings → Export Data</strong> to save a JSON file (restorable,
+          includes favourites and reading history) or CSV (reflections only, for spreadsheets), then <strong>Settings → Import Data</strong> on the new device.
         </p>
         <button onClick={onOpenSettings} style={secondaryBtnStyle}>Open Settings</button>
       </Section>
 
       <Section title="Delete your data">
         <ul style={{ ...listStyle, marginBottom: 0 }}>
-          <li><strong>Reflections and favourites:</strong> Settings → Clear All Data. This cannot be undone.</li>
+          <li><strong>Reflections, favourites, drafts and reading history:</strong> Settings → Clear All Data. This cannot be undone.</li>
           <li><strong>Everything, including preferences and cache:</strong> uninstall the Android app, or open your phone’s Settings → Apps → Quran Reflections → Storage → Clear storage. In a browser, clear this site’s data.</li>
         </ul>
       </Section>

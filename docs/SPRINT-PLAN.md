@@ -39,3 +39,11 @@ Branch `audit-v2`, one push per sprint. PRD: `docs/PRD-audit-v2.md`.
 - New translations, second translation, Itani rename.
 - Onboarding (3 steps).
 - Browser check at 375/1280, README, AGENTS.md updated.
+
+## Status (2026-12-13)
+
+All five sprints are on `audit-v2` (one commit each). Two items shifted:
+- The translation plumbing (`fetchTranslation`, quran.com sources, Itani rename) landed in Sprint 3, because the Reflect form needed the same API layer.
+- The Revisit card and the weekly review landed in Sprint 4, with the new Home that shows them.
+
+Checked with headless Chrome at 375 px and 1280 px against mocked APIs. The checks covered the v1→v2 upgrade, Back on every layer, reflect, drafts, follow-ups, Journal views, reading capture, Insights, onboarding, the second translation and dark mode. Not yet tested: a real Android TWA, iOS Safari, or live API responses.

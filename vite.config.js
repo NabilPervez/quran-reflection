@@ -52,22 +52,22 @@ export default defineConfig({
             options: { cacheName: "gstatic-fonts-cache", expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } },
           },
           {
-            // Quran.com by-page API — cache read pages aggressively
-            urlPattern: /^https:\/\/api\.quran\.com\/api\/v4\/verses\/by_page\/.*/i,
+            // api.quran.com: tafsir (Read → Tafsir) and the quran.com translations
+            urlPattern: /^https:\/\/api\.quran\.com\/api\/v4\/(tafsirs|quran\/translations)\/.*/i,
             handler: "StaleWhileRevalidate",
             options: {
-              cacheName: "quran-pages-cache",
-              expiration: { maxEntries: 620, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheName: "quran-com-cache",
+              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
           {
-            // AlQuran.cloud surah API (used by Reflect tab)
+            // AlQuran.cloud: ayahs, surahs, transliteration, recitation URLs
             urlPattern: /^https:\/\/api\.alquran\.cloud\/.*/i,
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "alquran-cloud-cache",
-              expiration: { maxEntries: 240, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 1200, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

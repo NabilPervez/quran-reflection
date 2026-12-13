@@ -10,7 +10,7 @@ import { REPEAT_OPTIONS, canSpeak, englishVoices, speakOnce, stopSpeaking } from
 import { RECITERS, TRANSLATIONS } from "../lib/api";
 import { FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, clampFontScale } from "../lib/fonts";
 
-export default function SettingsTab({ onOpenPage, translation, setTranslation, translation2 = "", setTranslation2, onDataChanged, reciter, setReciter, fontScales, setFontScales, showToast, theme, setTheme, colorScheme, setColorScheme, playback, setPlayback, onBack }) {
+export default function SettingsTab({ onOpenPage, translation, setTranslation, translation2 = "", setTranslation2, onDataChanged, onShowWelcome, reciter, setReciter, fontScales, setFontScales, showToast, theme, setTheme, colorScheme, setColorScheme, playback, setPlayback, onBack }) {
   const [voices, setVoices] = useState([]);
   useEffect(() => {
     if (!canSpeak) return;
@@ -384,7 +384,8 @@ export default function SettingsTab({ onOpenPage, translation, setTranslation, t
           <button onClick={() => onOpenPage("privacy")} style={secondaryBtnStyle}>Privacy Policy</button>
           <button onClick={() => onOpenPage("data")} style={secondaryBtnStyle}>Your Data</button>
         </div>
-        <p style={{ ...settingsDescStyle, marginBottom: 0, fontSize: 11, opacity: 0.55 }}>Version 1.0.0 · MVP</p>
+        {onShowWelcome && <button onClick={onShowWelcome} style={{ ...secondaryBtnStyle, marginBottom: 14 }}>Show the welcome again</button>}
+        <p style={{ ...settingsDescStyle, marginBottom: 0, fontSize: 11, opacity: 0.55 }}>Version 2.0.0</p>
       </div>
 
       {/* Danger Zone */}
